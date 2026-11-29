@@ -2,6 +2,7 @@ package Principal.SistemaPuntoVentaPOS.Controlador;
 
 import java.io.File;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import Principal.SistemaPuntoVentaPOS.Librerias.GeneradorImagenProducto;
 import Principal.SistemaPuntoVentaPOS.Librerias.IServicioIA;
@@ -31,14 +33,25 @@ import Principal.SistemaPuntoVentaPOS.Modelo.ReporteJasperBase;
 import Principal.SistemaPuntoVentaPOS.Modelo.ReporteResumenEjecutivo;
 import Principal.SistemaPuntoVentaPOS.Modelo.ReporteVentas;
 import Principal.SistemaPuntoVentaPOS.Modelo.Subcategoria;
+import Principal.SistemaPuntoVentaPOS.Modelo.UsuarioPOS;
 import Principal.SistemaPuntoVentaPOS.Modelo.Venta;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar.ButtonData;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.image.Image;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 import net.sf.jasperreports.engine.JasperPrint;
 
 public class ControladorPrincipal {
@@ -52,6 +65,7 @@ public class ControladorPrincipal {
     private static ListCrud<DetalleVenta> listadetallesventa;
     private static ListCrud<Devolucion> listadevoluciones;
     private static ListCrud<DetalleDevolucion> listadetallesdevolucion;
+    private static ListCrud<UsuarioPOS> listausuarios;
 
     // Listas auxiliares de vista para filtrado limpio
     private final ListCrud<Producto> catalogoVentaFiltrado = new ListCrud<>();
@@ -59,9 +73,18 @@ public class ControladorPrincipal {
     private final ListCrud<Producto> existenciasFiltradas = new ListCrud<>();
     private final ListCrud<DetalleVenta> carritoActual = new ListCrud<>();
     private final ListCrud<DetalleVenta> detallesDeVentaSeleccionada = new ListCrud<>();
+    private final ListCrud<Venta> ventasHoyCorte = new ListCrud<>();
+    private final ListCrud<UsuarioPOS> cajerosSetupBorrador = new ListCrud<>();
+
+    private static final AtomicInteger SECUENCIA_FOLIO = new AtomicInteger(1);
 
     private final IServicioIA servicioIA;
     private String rutaImagenSeleccionadaActual = "";
+    private String panelActual = "LOGIN";
+    private UsuarioPOS usuarioActual = null;
+    private String paletaActual = "ELEVENTA_AZUL";
+    private String nombreTienda = "Minisúper y Abarrotes 'El Progreso'";
+    private boolean cargandoUsuarioEnFormulario = false;
 
     // Estado de vista previa JasperReports
     private JasperPrint documentoJasperActual;
@@ -78,6 +101,20 @@ public class ControladorPrincipal {
                                 ListCrud<DetalleVenta> detallesVenta,
                                 ListCrud<Devolucion> devoluciones,
                                 ListCrud<DetalleDevolucion> detallesDevolucion) {
+        this(vista, categorias, subcategorias, productos, movimientos, ventas, detallesVenta,
+                devoluciones, detallesDevolucion, new ListCrud<>());
+    }
+
+    public ControladorPrincipal(Cvista vista,
+                                ListCrud<Categoria> categorias,
+                                ListCrud<Subcategoria> subcategorias,
+                                ListCrud<Producto> productos,
+                                ListCrud<MovimientoInventario> movimientos,
+                                ListCrud<Venta> ventas,
+                                ListCrud<DetalleVenta> detallesVenta,
+                                ListCrud<Devolucion> devoluciones,
+                                ListCrud<DetalleDevolucion> detallesDevolucion,
+                                ListCrud<UsuarioPOS> usuarios) {
         this.vista = vista;
         listacategorias = categorias;
         listasubcategorias = subcategorias;
@@ -87,6 +124,7 @@ public class ControladorPrincipal {
         listadetallesventa = detallesVenta;
         listadevoluciones = devoluciones;
         listadetallesdevolucion = detallesDevolucion;
+        listausuarios = (usuarios != null) ? usuarios : new ListCrud<>();
 
         this.servicioIA = new ServicioInteligenciaArtificial(
                 listacategorias, listaproductos, listaventas, listadetallesventa, listadevoluciones
@@ -103,9 +141,28 @@ public class ControladorPrincipal {
         recalcularTotalesCarrito();
         actualizarIndicadoresInicio();
         limpiarFormularioProducto(false);
+        limpiarFormularioUsuario();
 
         this.vista.getTxtSalidaIA().setText(servicioIA.generarResumenEjecutivoAutomatico());
-        cambiarPanel("INICIO", this.vista.getBtnMenuInicio());
+        actualizarIndicadorEstadoBD();
+        iniciarRelojEnVivo();
+        configurarAtajosTecladoEleventa();
+
+        String paletaGuardada = GestorBaseDatosPOS.obtenerConfiguracion("PALETA_COLORES", "ELEVENTA_AZUL");
+        aplicarPaleta(paletaGuardada, false);
+        String fondoGuardado = GestorBaseDatosPOS.obtenerConfiguracion("FONDO_CAJA_INICIAL", "500.00");
+        this.vista.getTxtFondoCajaInicial().setText(fondoGuardado);
+        this.nombreTienda = GestorBaseDatosPOS.obtenerConfiguracion("NOMBRE_NEGOCIO", "Minisúper y Abarrotes 'El Progreso'");
+        aplicarNombreTiendaEnInterfaz(this.nombreTienda);
+        actualizarIndicadoresInicio();
+
+        configurarCeldasComboUsuarios();
+        refrescarComboUsuariosLogin();
+        if (GestorBaseDatosPOS.esPrimeraEjecucion()) {
+            mostrarAsistenteConfiguracionInicial();
+        } else {
+            mostrarPantallaLogin();
+        }
     }
 
     // =========================================================================
@@ -188,6 +245,28 @@ public class ControladorPrincipal {
         vista.getColDevTipo().setCellValueFactory(new PropertyValueFactory<>("tipoDevolucion"));
         vista.getColDevMonto().setCellValueFactory(new PropertyValueFactory<>("totalReembolsado"));
         vista.getColDevMotivo().setCellValueFactory(new PropertyValueFactory<>("motivo"));
+
+        // Corte del Día - Ventas de Hoy
+        vista.getColVcFolio().setCellValueFactory(new PropertyValueFactory<>("folioVenta"));
+        vista.getColVcHora().setCellValueFactory(new PropertyValueFactory<>("hora"));
+        vista.getColVcCajero().setCellValueFactory(new PropertyValueFactory<>("cajero"));
+        vista.getColVcCliente().setCellValueFactory(new PropertyValueFactory<>("cliente"));
+        vista.getColVcPago().setCellValueFactory(new PropertyValueFactory<>("metodoPago"));
+        vista.getColVcTotal().setCellValueFactory(new PropertyValueFactory<>("total"));
+        vista.getColVcEstado().setCellValueFactory(new PropertyValueFactory<>("estado"));
+
+        // Usuarios / Cajeros
+        vista.getColUsrId().setCellValueFactory(new PropertyValueFactory<>("idUsuario"));
+        vista.getColUsrLogin().setCellValueFactory(new PropertyValueFactory<>("usuario"));
+        vista.getColUsrNombre().setCellValueFactory(new PropertyValueFactory<>("nombreCompleto"));
+        vista.getColUsrRol().setCellValueFactory(new PropertyValueFactory<>("rol"));
+        vista.getColUsrPermisos().setCellValueFactory(new PropertyValueFactory<>("permisosResumen"));
+        vista.getColUsrEstado().setCellValueFactory(new PropertyValueFactory<>("estado"));
+
+        // Asistente inicial - Cajeros borrador
+        vista.getColScUsuario().setCellValueFactory(new PropertyValueFactory<>("usuario"));
+        vista.getColScNombre().setCellValueFactory(new PropertyValueFactory<>("nombreCompleto"));
+        vista.getColScPermisos().setCellValueFactory(new PropertyValueFactory<>("permisosResumen"));
     }
 
     private void enlazarTablas() {
@@ -201,9 +280,15 @@ public class ControladorPrincipal {
         vista.getTventasDev().setItems(listaventas.obtenerTodos());
         vista.getTdetalleVentaDev().setItems(detallesDeVentaSeleccionada.obtenerTodos());
         vista.getTdevoluciones().setItems(listadevoluciones.obtenerTodos());
+        vista.getTventasCorte().setItems(ventasHoyCorte.obtenerTodos());
+        vista.getTusuarios().setItems(listausuarios.obtenerTodos());
+        vista.getTsetupCajeros().setItems(cajerosSetupBorrador.obtenerTodos());
     }
 
     private void inicializarCombosYControles() {
+        vista.getCrolUsuario().getItems().addAll("Cajero", "Administrador");
+        vista.getCrolUsuario().getSelectionModel().selectFirst();
+
         vista.getCmetodoPago().getItems().addAll("Efectivo", "Tarjeta", "Transferencia");
         vista.getCmetodoPago().getSelectionModel().selectFirst();
 
@@ -337,6 +422,30 @@ public class ControladorPrincipal {
                 agregarSeleccionadoAlCarrito();
             }
         });
+        vista.getTcatalogoVenta().setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                agregarSeleccionadoAlCarrito();
+                e.consume();
+            }
+        });
+        vista.getTxtBuscarProdVenta().textProperty().addListener((obs, o, n) -> {
+            if (vista.getTabPaneDerechaVenta() != null && vista.getTabCatalogoVenta() != null) {
+                vista.getTabPaneDerechaVenta().getSelectionModel().select(vista.getTabCatalogoVenta());
+            }
+            filtrarCatalogoVenta();
+        });
+        vista.getTcarrito().setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.DELETE) {
+                quitarItemSeleccionadoCarrito();
+                e.consume();
+            } else if (e.getCode() == KeyCode.ADD || e.getCode() == KeyCode.PLUS) {
+                ajustarCantidadItemCarrito(1);
+                e.consume();
+            } else if (e.getCode() == KeyCode.SUBTRACT || e.getCode() == KeyCode.MINUS) {
+                ajustarCantidadItemCarrito(-1);
+                e.consume();
+            }
+        });
 
         // Recalcular totales al escribir descuento o pago recibido
         vista.getTxtDescuentoPct().textProperty().addListener((obs, o, n) -> recalcularTotalesCarrito());
@@ -396,27 +505,92 @@ public class ControladorPrincipal {
                 mostrarComprobanteDevolucion(dev);
             }
         });
+
+        // Login: al elegir usuario del ComboBox, rellenar txtUsuarioLogin y enfocar clave
+        vista.getCusuarioLogin().getSelectionModel().selectedItemProperty().addListener((obs, o, usr) -> {
+            if (usr != null) {
+                vista.getTxtUsuarioLogin().setText(usr.getUsuario());
+                Platform.runLater(() -> {
+                    vista.getTxtClaveLogin().clear();
+                    vista.getTxtClaveLogin().requestFocus();
+                });
+            }
+        });
+
+        // Administración de usuarios y roles
+        vista.getTusuarios().getSelectionModel().selectedItemProperty().addListener((obs, o, usr) -> {
+            if (usr != null) {
+                cargarUsuarioEnFormulario(usr);
+            }
+        });
+        vista.getCrolUsuario().getSelectionModel().selectedItemProperty().addListener((obs, o, rol) -> {
+            if (!cargandoUsuarioEnFormulario && rol != null) {
+                aplicarPresetPermisosPorRol(rol);
+            }
+        });
     }
 
     private void configurarEventos() {
-        // Navegación menú lateral y tarjetas de inicio
-        vista.getBtnMenuInicio().setOnAction(e -> { actualizarIndicadoresInicio(); cambiarPanel("INICIO", vista.getBtnMenuInicio()); });
+        // Asistente de configuración inicial (primera ejecución)
+        vista.getBtnSetupAgregarCajero().setOnAction(e -> agregarCajeroEnSetup());
+        vista.getBtnSetupQuitarCajero().setOnAction(e -> quitarCajeroEnSetup());
+        vista.getTxtSetupCajeroClave().setOnAction(e -> agregarCajeroEnSetup());
+        vista.getBtnSetupFinalizar().setOnAction(e -> finalizarConfiguracionInicial());
+        vista.getBtnGuardarNombreTienda().setOnAction(e -> guardarNombreTiendaDesdeAdmin());
+
+        // Login / Cambio de usuario / Paleta rápida
+        vista.getBtnIniciarSesion().setOnAction(e -> intentarIniciarSesion());
+        vista.getTxtClaveLogin().setOnAction(e -> intentarIniciarSesion());
+        vista.getTxtUsuarioLogin().setOnAction(e -> vista.getTxtClaveLogin().requestFocus());
+        vista.getBtnCerrarSesion().setOnAction(e -> cerrarSesionUsuario());
+        vista.getBtnCambiarPaletaRapido().setOnAction(e -> ciclarPaletaColores());
+
+        // Navegación cinta de módulos y accesos de tablero (con verificación de permisos)
+        vista.getBtnMenuInicio().setOnAction(e -> {
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeCorte(), "Corte / Tablero")) {
+                actualizarIndicadoresInicio();
+                cambiarPanel("INICIO", vista.getBtnMenuInicio());
+            }
+        });
         vista.getBtnMenuVentas().setOnAction(e -> {
-            cambiarPanel("VENTAS", vista.getBtnMenuVentas());
-            Platform.runLater(() -> vista.getTxtEscanerVenta().requestFocus());
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeVentas(), "Punto de Venta")) {
+                cambiarPanel("VENTAS", vista.getBtnMenuVentas());
+                Platform.runLater(() -> vista.getTxtEscanerVenta().requestFocus());
+            }
         });
         vista.getBtnMenuProductos().setOnAction(e -> {
-            cambiarPanel("PRODUCTOS", vista.getBtnMenuProductos());
-            Platform.runLater(() -> vista.getTxtCodigoBarrasProd().requestFocus());
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeProductos(), "Productos y Catálogo")) {
+                cambiarPanel("PRODUCTOS", vista.getBtnMenuProductos());
+                Platform.runLater(() -> vista.getTxtCodigoBarrasProd().requestFocus());
+            }
         });
         vista.getBtnMenuInventario().setOnAction(e -> {
-            filtrarTablaExistencias();
-            cambiarPanel("INVENTARIO", vista.getBtnMenuInventario());
-            Platform.runLater(() -> vista.getTxtCodigoInventario().requestFocus());
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeInventario(), "Inventario y Alertas")) {
+                filtrarTablaExistencias();
+                cambiarPanel("INVENTARIO", vista.getBtnMenuInventario());
+                Platform.runLater(() -> vista.getTxtCodigoInventario().requestFocus());
+            }
         });
-        vista.getBtnMenuDevoluciones().setOnAction(e -> cambiarPanel("DEVOLUCIONES", vista.getBtnMenuDevoluciones()));
-        vista.getBtnMenuReportes().setOnAction(e -> cambiarPanel("REPORTES", vista.getBtnMenuReportes()));
-        vista.getBtnMenuIA().setOnAction(e -> cambiarPanel("IA", vista.getBtnMenuIA()));
+        vista.getBtnMenuDevoluciones().setOnAction(e -> {
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeDevoluciones(), "Devoluciones")) {
+                cambiarPanel("DEVOLUCIONES", vista.getBtnMenuDevoluciones());
+            }
+        });
+        vista.getBtnMenuReportes().setOnAction(e -> {
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeReportes(), "Reportes PDF")) {
+                cambiarPanel("REPORTES", vista.getBtnMenuReportes());
+            }
+        });
+        vista.getBtnMenuIA().setOnAction(e -> {
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeIA(), "Asistente IA")) {
+                cambiarPanel("IA", vista.getBtnMenuIA());
+            }
+        });
+        vista.getBtnMenuAdmin().setOnAction(e -> {
+            if (verificarPermiso(usuarioActual != null && usuarioActual.puedeAdmin(), "Cajeros y Configuración")) {
+                cambiarPanel("ADMIN", vista.getBtnMenuAdmin());
+            }
+        });
 
         vista.getBtnAccesoVentas().setOnAction(e -> vista.getBtnMenuVentas().fire());
         vista.getBtnAccesoProductos().setOnAction(e -> vista.getBtnMenuProductos().fire());
@@ -424,6 +598,23 @@ public class ControladorPrincipal {
         vista.getBtnAccesoDevoluciones().setOnAction(e -> vista.getBtnMenuDevoluciones().fire());
         vista.getBtnAccesoReportes().setOnAction(e -> vista.getBtnMenuReportes().fire());
         vista.getBtnAccesoIA().setOnAction(e -> vista.getBtnMenuIA().fire());
+        vista.getBtnAccesoAdmin().setOnAction(e -> vista.getBtnMenuAdmin().fire());
+
+        // Corte de Caja
+        vista.getBtnActualizarCorte().setOnAction(e -> actualizarIndicadoresInicio());
+        vista.getBtnGenerarCorteTurno().setOnAction(e -> generarYGuardarCorteTurno());
+        vista.getTxtFondoCajaInicial().setOnAction(e -> generarYGuardarCorteTurno());
+
+        // Administración de Cajeros y Paleta de Colores
+        vista.getBtnGuardarUsuario().setOnAction(e -> guardarNuevoUsuario());
+        vista.getBtnModificarUsuario().setOnAction(e -> modificarUsuarioExistente());
+        vista.getBtnBajaUsuario().setOnAction(e -> alternarBajaLogicaUsuario());
+        vista.getBtnLimpiarUsuario().setOnAction(e -> limpiarFormularioUsuario());
+        vista.getBtnPaletaEleventa().setOnAction(e -> aplicarPaleta("ELEVENTA_AZUL", true));
+        vista.getBtnPaletaEsmeralda().setOnAction(e -> aplicarPaleta("ESMERALDA_TIENDA", true));
+        vista.getBtnPaletaOscuro().setOnAction(e -> aplicarPaleta("GRAFITO_OSCURO", true));
+        vista.getBtnPaletaNaranja().setOnAction(e -> aplicarPaleta("TERRACOTA_CALIDO", true));
+        vista.getBtnPaletaIndigo().setOnAction(e -> aplicarPaleta("INDIGO_EJECUTIVO", true));
 
         // Lector de Código de Barras en Gestión de Productos (Enter automático del escáner USB)
         vista.getTxtCodigoBarrasProd().setOnAction(e -> procesarEscaneoCodigoProducto());
@@ -453,13 +644,29 @@ public class ControladorPrincipal {
         // Caja POS y Escáner de Ventas
         vista.getTxtEscanerVenta().setOnAction(e -> escanearYAgregarEnCaja());
         vista.getBtnEscanearAgregarVenta().setOnAction(e -> escanearYAgregarEnCaja());
+        vista.getBtnF10BuscarVenta().setOnAction(e -> enfocarBusquedaCatalogoVenta());
+        vista.getBtnF9DescuentoVenta().setOnAction(e -> {
+            vista.getTxtDescuentoPct().requestFocus();
+            vista.getTxtDescuentoPct().selectAll();
+        });
         vista.getBtnBuscarProdVenta().setOnAction(e -> filtrarCatalogoVenta());
-        vista.getTxtBuscarProdVenta().setOnAction(e -> filtrarCatalogoVenta());
+        vista.getTxtBuscarProdVenta().setOnAction(e -> {
+            filtrarCatalogoVenta();
+            if (!catalogoVentaFiltrado.obtenerTodos().isEmpty()) {
+                vista.getTcatalogoVenta().getSelectionModel().selectFirst();
+                vista.getTcatalogoVenta().requestFocus();
+            }
+        });
         vista.getBtnAgregarSeleccionadoVenta().setOnAction(e -> agregarSeleccionadoAlCarrito());
         vista.getBtnMasCantCarrito().setOnAction(e -> ajustarCantidadItemCarrito(1));
         vista.getBtnMenosCantCarrito().setOnAction(e -> ajustarCantidadItemCarrito(-1));
         vista.getBtnQuitarCarrito().setOnAction(e -> quitarItemSeleccionadoCarrito());
         vista.getBtnVaciarCarrito().setOnAction(e -> { carritoActual.obtenerTodos().clear(); recalcularTotalesCarrito(); });
+        vista.getBtnPagoExacto().setOnAction(e -> aplicarPagoRapidoExacto());
+        vista.getBtnPago50().setOnAction(e -> aplicarPagoRapidoMonto(50.0));
+        vista.getBtnPago100().setOnAction(e -> aplicarPagoRapidoMonto(100.0));
+        vista.getBtnPago200().setOnAction(e -> aplicarPagoRapidoMonto(200.0));
+        vista.getBtnPago500().setOnAction(e -> aplicarPagoRapidoMonto(500.0));
         vista.getBtnCobrarVenta().setOnAction(e -> registrarCobroVenta());
 
         // Inventario
@@ -497,6 +704,13 @@ public class ControladorPrincipal {
     }
 
     private void cambiarPanel(String nombrePanel, Button botonActivo) {
+        this.panelActual = nombrePanel;
+        vista.getPaneSetupInicial().setVisible("SETUP".equals(nombrePanel));
+        vista.getPaneSetupInicial().setManaged("SETUP".equals(nombrePanel));
+
+        vista.getPaneLogin().setVisible("LOGIN".equals(nombrePanel));
+        vista.getPaneLogin().setManaged("LOGIN".equals(nombrePanel));
+
         vista.getPaneInicio().setVisible("INICIO".equals(nombrePanel));
         vista.getPaneInicio().setManaged("INICIO".equals(nombrePanel));
 
@@ -518,10 +732,13 @@ public class ControladorPrincipal {
         vista.getPaneIA().setVisible("IA".equals(nombrePanel));
         vista.getPaneIA().setManaged("IA".equals(nombrePanel));
 
+        vista.getPaneAdmin().setVisible("ADMIN".equals(nombrePanel));
+        vista.getPaneAdmin().setManaged("ADMIN".equals(nombrePanel));
+
         Button[] botonesMenu = {
             vista.getBtnMenuInicio(), vista.getBtnMenuVentas(), vista.getBtnMenuProductos(),
             vista.getBtnMenuInventario(), vista.getBtnMenuDevoluciones(),
-            vista.getBtnMenuReportes(), vista.getBtnMenuIA()
+            vista.getBtnMenuReportes(), vista.getBtnMenuIA(), vista.getBtnMenuAdmin()
         };
         for (Button b : botonesMenu) {
             b.getStyleClass().remove("boton-menu-activo");
@@ -529,6 +746,113 @@ public class ControladorPrincipal {
         if (botonActivo != null && !botonActivo.getStyleClass().contains("boton-menu-activo")) {
             botonActivo.getStyleClass().add("boton-menu-activo");
         }
+    }
+
+    private void actualizarIndicadorEstadoBD() {
+        String estado = GestorBaseDatosPOS.getUltimoEstadoConexion();
+        vista.getLblEstadoBD().setText(estado);
+        if (estado.contains("Desconectada") || estado.contains("Sin conexión")) {
+            vista.getLblEstadoBD().setStyle("-fx-text-fill: #fca5a5; -fx-font-weight: bold; -fx-font-size: 12px;");
+        } else {
+            vista.getLblEstadoBD().setStyle("-fx-text-fill: #86efac; -fx-font-weight: bold; -fx-font-size: 12px;");
+        }
+    }
+
+    private void iniciarRelojEnVivo() {
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        vista.getLblFechaHora().setText(LocalDateTime.now().format(fmt));
+        Timeline reloj = new Timeline(new KeyFrame(Duration.seconds(1), e ->
+                vista.getLblFechaHora().setText(LocalDateTime.now().format(fmt))
+        ));
+        reloj.setCycleCount(Animation.INDEFINITE);
+        reloj.play();
+    }
+
+    private void configurarAtajosTecladoEleventa() {
+        vista.getBtnMenuVentas().sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene != null) {
+                instalarManejadorTeclas(newScene);
+            }
+        });
+        Scene actual = vista.getBtnMenuVentas().getScene();
+        if (actual != null) {
+            instalarManejadorTeclas(actual);
+        }
+    }
+
+    private void instalarManejadorTeclas(Scene scene) {
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if ("SETUP".equals(panelActual) || "LOGIN".equals(panelActual) || usuarioActual == null) {
+                return;
+            }
+            KeyCode code = event.getCode();
+            if (code == KeyCode.F1) {
+                vista.getBtnMenuVentas().fire();
+                event.consume();
+            } else if (code == KeyCode.F2) {
+                vista.getBtnMenuProductos().fire();
+                event.consume();
+            } else if (code == KeyCode.F3) {
+                vista.getBtnMenuInventario().fire();
+                event.consume();
+            } else if (code == KeyCode.F4) {
+                vista.getBtnMenuDevoluciones().fire();
+                event.consume();
+            } else if (code == KeyCode.F5) {
+                vista.getBtnMenuReportes().fire();
+                event.consume();
+            } else if (code == KeyCode.F6) {
+                vista.getBtnMenuIA().fire();
+                event.consume();
+            } else if (code == KeyCode.F7) {
+                vista.getBtnMenuInicio().fire();
+                event.consume();
+            } else if (code == KeyCode.F8) {
+                vista.getBtnMenuAdmin().fire();
+                event.consume();
+            } else if ("VENTAS".equals(panelActual)) {
+                if (code == KeyCode.F9) {
+                    if (!vista.getTxtDescuentoPct().isDisabled()) {
+                        vista.getTxtDescuentoPct().requestFocus();
+                        vista.getTxtDescuentoPct().selectAll();
+                    }
+                    event.consume();
+                } else if (code == KeyCode.F10) {
+                    enfocarBusquedaCatalogoVenta();
+                    event.consume();
+                } else if (code == KeyCode.F11) {
+                    if (!vista.getTxtPagoRecibido().isDisabled()) {
+                        vista.getTxtPagoRecibido().requestFocus();
+                        vista.getTxtPagoRecibido().selectAll();
+                    }
+                    event.consume();
+                } else if (code == KeyCode.F12) {
+                    registrarCobroVenta();
+                    event.consume();
+                }
+            }
+        });
+    }
+
+    private void enfocarBusquedaCatalogoVenta() {
+        if (vista.getTabPaneDerechaVenta() != null && vista.getTabCatalogoVenta() != null) {
+            vista.getTabPaneDerechaVenta().getSelectionModel().select(vista.getTabCatalogoVenta());
+        }
+        Platform.runLater(() -> {
+            vista.getTxtBuscarProdVenta().requestFocus();
+            vista.getTxtBuscarProdVenta().selectAll();
+        });
+    }
+
+    private void aplicarPagoRapidoExacto() {
+        double[] r = calcularResumenNumericoCarrito();
+        vista.getCmetodoPago().getSelectionModel().select("Efectivo");
+        vista.getTxtPagoRecibido().setText(String.format(Locale.US, "%.2f", r[3]));
+    }
+
+    private void aplicarPagoRapidoMonto(double monto) {
+        vista.getCmetodoPago().getSelectionModel().select("Efectivo");
+        vista.getTxtPagoRecibido().setText(String.format(Locale.US, "%.2f", monto));
     }
 
     // =========================================================================
@@ -733,7 +1057,7 @@ public class ControladorPrincipal {
             );
         }
 
-        String cond = "CodigoProducto = '" + cod + "'";
+        String cond = condIgual("CodigoProducto", cod);
         ConexionBD conexion = GestorBaseDatosPOS.abrirConexion();
         BaseDatos bd = new BaseDatos(conexion.getConexion());
         bd.modificar("Productos", "CodigoBarras", barras, cond);
@@ -769,6 +1093,9 @@ public class ControladorPrincipal {
     }
 
     private void alternarBajaLogicaProducto() {
+        if (!verificarPermiso(usuarioActual != null && usuarioActual.puedeBajaProductos(), "Dar de baja productos")) {
+            return;
+        }
         Producto sel = vista.getTproductos().getSelectionModel().getSelectedItem();
         if (sel == null) {
             sel = buscarProductoExactoPorId(vista.getTxtCodigoProducto().getText().trim());
@@ -786,7 +1113,7 @@ public class ControladorPrincipal {
 
         ConexionBD conexion = GestorBaseDatosPOS.abrirConexion();
         BaseDatos bd = new BaseDatos(conexion.getConexion());
-        bd.modificar("Productos", "Estado", sel.getEstado(), "CodigoProducto = '" + sel.getCodigoProducto() + "'");
+        bd.modificar("Productos", "Estado", sel.getEstado(), condIgual("CodigoProducto", sel.getCodigoProducto()));
         conexion.cerrarConexion();
 
         listaproductos.modificar(sel);
@@ -844,6 +1171,7 @@ public class ControladorPrincipal {
         rutaImagenSeleccionadaActual = p.getRutaImagen();
         cargarImagenSegura(vista.getImgProductoForm(), p.getRutaImagen());
         vista.getLblRutaImagenProd().setText(p.getRutaImagen());
+        vista.getBtnBajaProducto().setText(p.estaActivo() ? "Dar Baja Lógica" : "Reactivar Producto");
     }
 
     private void limpiarFormularioProducto(boolean enfocarEscaner) {
@@ -858,6 +1186,7 @@ public class ControladorPrincipal {
         rutaImagenSeleccionadaActual = "";
         cargarImagenSegura(vista.getImgProductoForm(), "imagenes/productos/sin_imagen.png");
         vista.getLblRutaImagenProd().setText("Imagen automática lista");
+        vista.getBtnBajaProducto().setText("Baja Lógica / Reactivar");
         vista.getLblEstadoEscaner().setText("Listo: pase el código de barras por el lector.");
         if (enfocarEscaner) {
             Platform.runLater(() -> vista.getTxtCodigoBarrasProd().requestFocus());
@@ -902,7 +1231,7 @@ public class ControladorPrincipal {
         String pas = vista.getTxtPasilloCategoria().getText().trim();
         if (nom.isEmpty()) return;
 
-        String cond = "IdCategoria = '" + sel.getIdCategoria() + "'";
+        String cond = condIgual("IdCategoria", sel.getIdCategoria());
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
         BaseDatos bd = new BaseDatos(con.getConexion());
         bd.modificar("Categorias", "NombreCategoria", nom, cond);
@@ -919,12 +1248,15 @@ public class ControladorPrincipal {
     }
 
     private void alternarBajaCategoria() {
+        if (!verificarPermiso(usuarioActual != null && usuarioActual.puedeBajaProductos(), "Dar de baja categorías")) {
+            return;
+        }
         Categoria sel = vista.getTcategorias().getSelectionModel().getSelectedItem();
         if (sel == null) return;
         if (sel.estaActivo()) sel.darBajaLogica(); else sel.reactivar();
 
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
-        new BaseDatos(con.getConexion()).modificar("Categorias", "Estado", sel.getEstado(), "IdCategoria = '" + sel.getIdCategoria() + "'");
+        new BaseDatos(con.getConexion()).modificar("Categorias", "Estado", sel.getEstado(), condIgual("IdCategoria", sel.getIdCategoria()));
         con.cerrarConexion();
 
         listacategorias.modificar(sel);
@@ -973,7 +1305,7 @@ public class ControladorPrincipal {
         String desc = vista.getTxtDescSubcategoria().getText().trim();
         if (nom.isEmpty()) return;
 
-        String cond = "IdSubcategoria = '" + sel.getIdSubcategoria() + "'";
+        String cond = condIgual("IdSubcategoria", sel.getIdSubcategoria());
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
         BaseDatos bd = new BaseDatos(con.getConexion());
         bd.modificar("Subcategorias", "IdCategoria", padre.getIdCategoria(), cond);
@@ -990,12 +1322,15 @@ public class ControladorPrincipal {
     }
 
     private void alternarBajaSubcategoria() {
+        if (!verificarPermiso(usuarioActual != null && usuarioActual.puedeBajaProductos(), "Dar de baja subcategorías")) {
+            return;
+        }
         Subcategoria sel = vista.getTsubcategorias().getSelectionModel().getSelectedItem();
         if (sel == null) return;
         if (sel.estaActivo()) sel.darBajaLogica(); else sel.reactivar();
 
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
-        new BaseDatos(con.getConexion()).modificar("Subcategorias", "Estado", sel.getEstado(), "IdSubcategoria = '" + sel.getIdSubcategoria() + "'");
+        new BaseDatos(con.getConexion()).modificar("Subcategorias", "Estado", sel.getEstado(), condIgual("IdSubcategoria", sel.getIdSubcategoria()));
         con.cerrarConexion();
 
         listasubcategorias.modificar(sel);
@@ -1152,9 +1487,25 @@ public class ControladorPrincipal {
         vista.getLblImpuestosVenta().setText(String.format(Locale.US, "IVA (16%%): $%.2f", impuestos));
         vista.getLblTotalVenta().setText(String.format(Locale.US, "TOTAL: $%.2f", total));
 
+        int totalUnidades = 0;
+        for (DetalleVenta dv : carritoActual.obtenerTodos()) {
+            totalUnidades += dv.obtenerCantidadNumerica();
+        }
+        vista.getLblArticulosCarrito().setText(
+                carritoActual.cantidad() + " artículo(s) · " + totalUnidades + " u."
+        );
+
         String metodo = vista.getCmetodoPago().getSelectionModel().getSelectedItem();
+        boolean esEfectivo = "Efectivo".equalsIgnoreCase(metodo);
+        vista.getTxtPagoRecibido().setDisable(!esEfectivo);
+        vista.getBtnPagoExacto().setDisable(!esEfectivo);
+        vista.getBtnPago50().setDisable(!esEfectivo);
+        vista.getBtnPago100().setDisable(!esEfectivo);
+        vista.getBtnPago200().setDisable(!esEfectivo);
+        vista.getBtnPago500().setDisable(!esEfectivo);
+
         double cambio = 0.0;
-        if ("Efectivo".equalsIgnoreCase(metodo)) {
+        if (esEfectivo) {
             try {
                 double recibido = Double.parseDouble(vista.getTxtPagoRecibido().getText().trim());
                 cambio = Math.max(0.0, recibido - total);
@@ -1201,9 +1552,10 @@ public class ControladorPrincipal {
         String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         String cliente = vista.getTxtClienteVenta().getText().trim();
         if (cliente.isEmpty()) cliente = "Público en General";
+        String cajero = (usuarioActual != null) ? usuarioActual.getNombreCompleto() : "Caja Principal";
 
         Venta nuevaVenta = new Venta(
-                folio, fecha, hora, "Caja Principal", cliente, metodo,
+                folio, fecha, hora, cajero, cliente, metodo,
                 String.valueOf(subtotal), String.valueOf(descuento), String.valueOf(impuestos),
                 String.valueOf(total), String.valueOf(pagoRecibido), String.valueOf(cambio), "Completada"
         );
@@ -1231,10 +1583,22 @@ public class ControladorPrincipal {
 
             Producto prod = buscarProductoExactoPorId(item.getCodigoProducto());
             if (prod != null) {
-                int nuevoStock = Math.max(0, prod.obtenerStockActualNumerico() - item.obtenerCantidadNumerica());
+                int stockAnt = prod.obtenerStockActualNumerico();
+                int nuevoStock = Math.max(0, stockAnt - item.obtenerCantidadNumerica());
                 prod.setStockActual(String.valueOf(nuevoStock));
-                bd.modificar("Productos", "StockActual", String.valueOf(nuevoStock), "CodigoProducto = '" + prod.getCodigoProducto() + "'");
+                bd.modificar("Productos", "StockActual", String.valueOf(nuevoStock), condIgual("CodigoProducto", prod.getCodigoProducto()));
                 listaproductos.modificar(prod);
+
+                MovimientoInventario movSalida = new MovimientoInventario(
+                        generarFolio("MOV"), prod.getCodigoProducto(), "Salida",
+                        item.getCantidad(), String.valueOf(stockAnt), String.valueOf(nuevoStock),
+                        "Venta en caja POS " + folio, fecha, hora, cajero
+                );
+                bd.insertar("MovimientosInventario",
+                        "IdMovimiento, CodigoProducto, TipoMovimiento, Cantidad, StockAnterior, StockNuevo, Motivo, Fecha, Hora, Responsable",
+                        movSalida.aArregloSQL());
+                listamovimientos.agregar(movSalida);
+
                 if (prod.tieneBajoStock()) {
                     alertasGeneradas.add(prod.getNombre() + " (Quedan " + nuevoStock + " u.)");
                 }
@@ -1248,7 +1612,7 @@ public class ControladorPrincipal {
         // Construir Ticket Oficial de Compra
         StringBuilder ticket = new StringBuilder();
         ticket.append("==========================================\n");
-        ticket.append("   MINISÚPER Y ABARROTES 'EL PROGRESO'    \n");
+        ticket.append(centrarTextoTicket(nombreTienda.toUpperCase(Locale.ROOT), 42)).append("\n");
         ticket.append("         TICKET OFICIAL DE VENTA          \n");
         ticket.append("==========================================\n");
         ticket.append("Folio  : ").append(folio).append("\n");
@@ -1271,6 +1635,9 @@ public class ControladorPrincipal {
         ticket.append("      ¡Gracias por su preferencia!        \n");
 
         vista.getTxtTicketVenta().setText(ticket.toString());
+        if (vista.getTabPaneDerechaVenta() != null && vista.getTabTicketVenta() != null) {
+            vista.getTabPaneDerechaVenta().getSelectionModel().select(vista.getTabTicketVenta());
+        }
         carritoActual.obtenerTodos().clear();
         vista.getTxtDescuentoPct().setText("0");
         vista.getTxtPagoRecibido().clear();
@@ -1353,14 +1720,15 @@ public class ControladorPrincipal {
         String fecha = LocalDate.now().toString();
         String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
 
+        String responsable = (usuarioActual != null) ? usuarioActual.getNombreCompleto() : "Encargado Almacén";
         MovimientoInventario mov = new MovimientoInventario(
                 idMov, p.getCodigoProducto(), tipo, String.valueOf(cant),
-                String.valueOf(stockAnt), String.valueOf(stockNuevo), motivo, fecha, hora, "Encargado Almacén"
+                String.valueOf(stockAnt), String.valueOf(stockNuevo), motivo, fecha, hora, responsable
         );
 
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
         BaseDatos bd = new BaseDatos(con.getConexion());
-        bd.modificar("Productos", "StockActual", String.valueOf(stockNuevo), "CodigoProducto = '" + p.getCodigoProducto() + "'");
+        bd.modificar("Productos", "StockActual", String.valueOf(stockNuevo), condIgual("CodigoProducto", p.getCodigoProducto()));
         bd.insertar("MovimientosInventario",
                 "IdMovimiento, CodigoProducto, TipoMovimiento, Cantidad, StockAnterior, StockNuevo, Motivo, Fecha, Hora, Responsable",
                 mov.aArregloSQL());
@@ -1399,7 +1767,7 @@ public class ControladorPrincipal {
 
         ConexionBD con = GestorBaseDatosPOS.abrirConexion();
         new BaseDatos(con.getConexion()).modificar("Productos", "StockMinimo", String.valueOf(nuevoMin),
-                "CodigoProducto = '" + p.getCodigoProducto() + "'");
+                condIgual("CodigoProducto", p.getCodigoProducto()));
         con.cerrarConexion();
 
         p.setStockMinimo(String.valueOf(nuevoMin));
@@ -1519,7 +1887,7 @@ public class ControladorPrincipal {
             int acumulada = dv.obtenerCantidadDevueltaNumerica() + cantDev;
             dv.setCantidadDevuelta(String.valueOf(acumulada));
             bd.modificar("DetalleVentas", "CantidadDevuelta", String.valueOf(acumulada),
-                    "IdDetalleVenta = '" + dv.getIdDetalleVenta() + "'");
+                    condIgual("IdDetalleVenta", dv.getIdDetalleVenta()));
 
             // Actualizar existencias automáticamente en Productos + MovimientosInventario
             Producto prod = buscarProductoExactoPorId(dv.getCodigoProducto());
@@ -1528,11 +1896,11 @@ public class ControladorPrincipal {
                 int stockNvo = stockAnt + cantDev;
                 prod.setStockActual(String.valueOf(stockNvo));
                 bd.modificar("Productos", "StockActual", String.valueOf(stockNvo),
-                        "CodigoProducto = '" + prod.getCodigoProducto() + "'");
+                        condIgual("CodigoProducto", prod.getCodigoProducto()));
                 listaproductos.modificar(prod);
 
                 MovimientoInventario mov = new MovimientoInventario(
-                        generarFolio("MOV") + idx, prod.getCodigoProducto(), "Entrada",
+                        generarFolio("MOV"), prod.getCodigoProducto(), "Entrada",
                         String.valueOf(cantDev), String.valueOf(stockAnt), String.valueOf(stockNvo),
                         "Reingreso automático por devolución " + folioDev, fecha, hora, "Caja Devoluciones"
                 );
@@ -1563,9 +1931,10 @@ public class ControladorPrincipal {
         String nuevoEstadoVenta = quedaAlgo ? "Devuelta Parcial" : "Devuelta Total";
         String tipoFinal = quedaAlgo ? "Parcial" : tipoSolicitado;
 
+        String autorizado = (usuarioActual != null) ? usuarioActual.getNombreCompleto() : "Supervisor Turno";
         Devolucion dev = new Devolucion(
                 folioDev, venta.getFolioVenta(), fecha, hora, tipoFinal, motivo,
-                String.format(Locale.US, "%.2f", montoTotalReembolso), "Supervisor Turno", "Aplicada"
+                String.format(Locale.US, "%.2f", montoTotalReembolso), autorizado, "Aplicada"
         );
 
         bd.insertar("Devoluciones",
@@ -1577,7 +1946,7 @@ public class ControladorPrincipal {
                     dd.aArregloSQL());
             listadetallesdevolucion.agregar(dd);
         }
-        bd.modificar("Ventas", "Estado", nuevoEstadoVenta, "FolioVenta = '" + venta.getFolioVenta() + "'");
+        bd.modificar("Ventas", "Estado", nuevoEstadoVenta, condIgual("FolioVenta", venta.getFolioVenta()));
         con.cerrarConexion();
 
         venta.setEstado(nuevoEstadoVenta);
@@ -1600,7 +1969,7 @@ public class ControladorPrincipal {
     private void mostrarComprobanteDevolucion(Devolucion dev) {
         StringBuilder sb = new StringBuilder();
         sb.append("==========================================\n");
-        sb.append("   MINISÚPER Y ABARROTES 'EL PROGRESO'    \n");
+        sb.append(centrarTextoTicket(nombreTienda.toUpperCase(Locale.ROOT), 42)).append("\n");
         sb.append("     COMPROBANTE OFICIAL DE DEVOLUCIÓN    \n");
         sb.append("==========================================\n");
         sb.append("Folio Devolución : ").append(dev.getFolioDevolucion()).append("\n");
@@ -1640,6 +2009,7 @@ public class ControladorPrincipal {
         String idSub = (selSub == null || selSub.equals("TODAS")) ? "TODAS" : selSub.split(" - ")[0].trim();
 
         Map<String, Object> parametros = new HashMap<>();
+        parametros.put("SUBTITULO_NEGOCIO", nombreTienda + " — Sistema POS");
         parametros.put("FECHA_DIA", fIni.toString());
         parametros.put("FECHA_INICIO", fIni.toString());
         parametros.put("FECHA_FIN", fFin.toString());
@@ -1816,21 +2186,837 @@ public class ControladorPrincipal {
         String hoy = LocalDate.now().toString();
         double ventasHoy = 0.0;
         double ventasBrutas = 0.0;
+        int ticketsHoy = 0;
+        double efectivoHoy = 0.0;
+        double tarjetaHoy = 0.0;
+        double transferenciaHoy = 0.0;
+        ventasHoyCorte.obtenerTodos().clear();
         for (Venta v : listaventas.obtenerTodos()) {
-            ventasBrutas += v.calcularMontoTotal();
+            double monto = v.calcularMontoTotal();
+            ventasBrutas += monto;
             if (hoy.equals(v.getFecha())) {
-                ventasHoy += v.calcularMontoTotal();
+                ventasHoy += monto;
+                ticketsHoy++;
+                ventasHoyCorte.agregar(v);
+                if ("Efectivo".equalsIgnoreCase(v.getMetodoPago())) {
+                    efectivoHoy += monto;
+                } else if ("Tarjeta".equalsIgnoreCase(v.getMetodoPago())) {
+                    tarjetaHoy += monto;
+                } else {
+                    transferenciaHoy += monto;
+                }
             }
         }
         double devuelto = 0.0;
+        double devolucionesHoy = 0.0;
         for (Devolucion d : listadevoluciones.obtenerTodos()) {
-            devuelto += d.calcularMontoTotal();
+            double montoDev = d.calcularMontoTotal();
+            devuelto += montoDev;
+            if (hoy.equals(d.getFecha())) {
+                devolucionesHoy += montoDev;
+            }
         }
+
+        double fondoInicial = obtenerFondoCajaNumerico();
+        double efectivoEsperado = Math.max(0.0, fondoInicial + efectivoHoy - devolucionesHoy);
+        double netoDia = ventasHoy - devolucionesHoy;
 
         vista.getLblKpiProductos().setText(activos + " Activos");
         vista.getLblKpiAlertasStock().setText(bajoStock + " Críticos");
         vista.getLblKpiVentasHoy().setText(String.format(Locale.US, "$%.2f MXN", ventasHoy));
         vista.getLblKpiIngresosNetos().setText(String.format(Locale.US, "$%.2f MXN", ventasBrutas - devuelto));
+
+        String cajeroTurno = (usuarioActual != null)
+                ? usuarioActual.getNombreCompleto() + " (" + usuarioActual.getRol() + ")"
+                : "Sin sesión";
+        vista.getLblCorteCajeroTurno().setText("Cajero en turno: " + cajeroTurno + "  |  Jornada: " + hoy);
+        vista.getLblCorteTicketsHoy().setText(String.valueOf(ticketsHoy));
+        vista.getLblCorteFondoCaja().setText(String.format(Locale.US, "$%.2f", fondoInicial));
+        vista.getLblCorteEfectivo().setText(String.format(Locale.US, "$%.2f", efectivoHoy));
+        vista.getLblCorteTarjeta().setText(String.format(Locale.US, "$%.2f", tarjetaHoy));
+        vista.getLblCorteTransferencia().setText(String.format(Locale.US, "$%.2f", transferenciaHoy));
+        vista.getLblCorteDevoluciones().setText(String.format(Locale.US, "-$%.2f", devolucionesHoy));
+        vista.getLblCorteEfectivoCaja().setText(String.format(Locale.US, "$%.2f", efectivoEsperado));
+        vista.getLblCorteNetoCaja().setText(String.format(Locale.US, "$%.2f", netoDia));
+
+        StringBuilder corte = new StringBuilder();
+        corte.append("==========================================\n");
+        corte.append(centrarTextoTicket(nombreTienda.toUpperCase(Locale.ROOT), 42)).append("\n");
+        corte.append("         CORTE DE CAJA DEL DÍA            \n");
+        corte.append("==========================================\n");
+        corte.append("Fecha       : ").append(hoy).append("\n");
+        corte.append("Responsable : ").append(cajeroTurno).append("\n");
+        corte.append("Tickets Hoy : ").append(ticketsHoy).append("\n");
+        corte.append("------------------------------------------\n");
+        corte.append(String.format(Locale.US, "Fondo Inicial      : $%10.2f\n", fondoInicial));
+        corte.append(String.format(Locale.US, "Ventas Efectivo    : $%10.2f\n", efectivoHoy));
+        corte.append(String.format(Locale.US, "Ventas Tarjeta     : $%10.2f\n", tarjetaHoy));
+        corte.append(String.format(Locale.US, "Transferencias     : $%10.2f\n", transferenciaHoy));
+        corte.append(String.format(Locale.US, "Devoluciones Hoy   : -$%9.2f\n", devolucionesHoy));
+        corte.append("------------------------------------------\n");
+        corte.append(String.format(Locale.US, "EFECTIVO EN CAJA   : $%10.2f\n", efectivoEsperado));
+        corte.append(String.format(Locale.US, "VENTA NETA DEL DÍA : $%10.2f\n", netoDia));
+        corte.append("==========================================\n");
+        corte.append("Productos Activos  : ").append(activos).append("\n");
+        corte.append("Alertas Bajo Stock : ").append(bajoStock).append("\n");
+        vista.getTxtResumenCorte().setText(corte.toString());
+    }
+
+    private double obtenerFondoCajaNumerico() {
+        try {
+            double v = Double.parseDouble(vista.getTxtFondoCajaInicial().getText().trim());
+            return Math.max(0.0, v);
+        } catch (Exception e) {
+            return 0.0;
+        }
+    }
+
+    private void generarYGuardarCorteTurno() {
+        if (usuarioActual != null && !usuarioActual.puedeEditarFondoCaja()) {
+            String fondoActual = GestorBaseDatosPOS.obtenerConfiguracion("FONDO_CAJA_INICIAL", "500.00");
+            vista.getTxtFondoCajaInicial().setText(fondoActual);
+            actualizarIndicadoresInicio();
+            mostrarAlerta(AlertType.INFORMATION, "Corte del Día Generado",
+                    "Se actualizó el resumen del Corte de Caja. (Tu usuario no tiene permiso para modificar el fondo inicial).");
+            return;
+        }
+        double fondo = obtenerFondoCajaNumerico();
+        String textoFondo = String.format(Locale.US, "%.2f", fondo);
+        vista.getTxtFondoCajaInicial().setText(textoFondo);
+        GestorBaseDatosPOS.guardarConfiguracion("FONDO_CAJA_INICIAL", textoFondo);
+        actualizarIndicadoresInicio();
+        mostrarAlerta(AlertType.INFORMATION, "Corte del Día Actualizado",
+                "Se actualizó el Corte de Caja y se guardó el fondo inicial de $" + textoFondo + " MXN.");
+    }
+
+    // =========================================================================
+    // 10. ASISTENTE INICIAL, SESIÓN, CAJEROS, PERMISOS Y PALETAS DE COLORES
+    // =========================================================================
+
+    private String centrarTextoTicket(String texto, int ancho) {
+        String t = (texto == null) ? "" : texto.trim();
+        if (t.length() >= ancho) return t.substring(0, ancho);
+        int izq = (ancho - t.length()) / 2;
+        return " ".repeat(izq) + t;
+    }
+
+    private void aplicarNombreTiendaEnInterfaz(String nombre) {
+        String limpio = (nombre == null || nombre.isBlank()) ? "Minisúper y Abarrotes 'El Progreso'" : nombre.trim();
+        this.nombreTienda = limpio;
+        vista.getLblNombreTiendaHeader().setText(limpio.toUpperCase(Locale.ROOT) + " — POS");
+        vista.getLblNombreTiendaLogin().setText(limpio);
+        vista.getTxtConfigNombreTienda().setText(limpio);
+        if (vista.getLblNombreTiendaHeader().getScene() != null
+                && vista.getLblNombreTiendaHeader().getScene().getWindow() instanceof javafx.stage.Stage st) {
+            st.setTitle(limpio + " — Punto de Venta POS");
+        }
+    }
+
+    private void guardarNombreTiendaDesdeAdmin() {
+        String nuevo = vista.getTxtConfigNombreTienda().getText().trim();
+        if (nuevo.isEmpty()) {
+            mostrarAlerta(AlertType.WARNING, "Nombre requerido", "Ingrese el nombre comercial de su tienda.");
+            return;
+        }
+        GestorBaseDatosPOS.guardarConfiguracion("NOMBRE_NEGOCIO", nuevo);
+        aplicarNombreTiendaEnInterfaz(nuevo);
+        actualizarIndicadoresInicio();
+        mostrarAlerta(AlertType.INFORMATION, "Nombre Guardado",
+                "El nombre del negocio ahora es: " + nuevo);
+    }
+
+    private void mostrarAsistenteConfiguracionInicial() {
+        panelActual = "SETUP";
+        vista.getCintaModulos().setVisible(false);
+        vista.getCintaModulos().setManaged(false);
+        vista.getBtnCerrarSesion().setVisible(false);
+        vista.getBtnCerrarSesion().setManaged(false);
+        vista.getLblUsuarioActivo().setText("⚙ Configuración Inicial (1ra vez)");
+        cajerosSetupBorrador.obtenerTodos().clear();
+        vista.getTxtSetupNombreTienda().clear();
+        vista.getTxtSetupFondoInicial().setText(GestorBaseDatosPOS.obtenerConfiguracion("FONDO_CAJA_INICIAL", "500.00"));
+        vista.getTxtSetupAdminNombre().clear();
+        vista.getTxtSetupAdminUsuario().setText("admin");
+        vista.getTxtSetupAdminClave().clear();
+        vista.getTxtSetupAdminConfirmar().clear();
+        vista.getTxtSetupCajeroNombre().clear();
+        vista.getTxtSetupCajeroUsuario().clear();
+        vista.getTxtSetupCajeroClave().clear();
+        vista.getChkSetupCajBajaProd().setSelected(false);
+        vista.getChkSetupCajFondoCaja().setSelected(false);
+        vista.getLblMensajeSetup().setText("Complete el nombre de la tienda, la contraseña del Administrador y agregue sus cajeros.");
+        cambiarPanel("SETUP", null);
+        Platform.runLater(() -> vista.getTxtSetupNombreTienda().requestFocus());
+    }
+
+    private void agregarCajeroEnSetup() {
+        String nombre = vista.getTxtSetupCajeroNombre().getText().trim();
+        String login = vista.getTxtSetupCajeroUsuario().getText().trim().replace(" ", "");
+        String clave = vista.getTxtSetupCajeroClave().getText();
+        String adminLogin = vista.getTxtSetupAdminUsuario().getText().trim().replace(" ", "");
+
+        if (nombre.isEmpty() || login.isEmpty() || clave.isEmpty()) {
+            vista.getLblMensajeSetup().setText("⚠ Para agregar un cajero ingrese Nombre, Usuario y Contraseña/PIN.");
+            return;
+        }
+        if (!adminLogin.isEmpty() && login.equalsIgnoreCase(adminLogin)) {
+            vista.getLblMensajeSetup().setText("⚠ El usuario del cajero no puede ser igual al usuario del Administrador.");
+            return;
+        }
+        for (UsuarioPOS u : cajerosSetupBorrador.obtenerTodos()) {
+            if (u.getUsuario().equalsIgnoreCase(login)) {
+                vista.getLblMensajeSetup().setText("⚠ Ya agregaste un cajero con el usuario '" + login + "'.");
+                return;
+            }
+        }
+
+        String idTmp = String.format("USR-%02d", cajerosSetupBorrador.cantidad() + 2);
+        UsuarioPOS cajero = new UsuarioPOS(
+                idTmp, login, nombre, UsuarioPOS.hashClave(clave), "Cajero",
+                "1", "1", "1", "1", "1", "1", "1", "1", "0",
+                UsuarioPOS.boolAPerm(vista.getChkSetupCajBajaProd().isSelected()),
+                UsuarioPOS.boolAPerm(vista.getChkSetupCajFondoCaja().isSelected()),
+                "Activo"
+        );
+        cajerosSetupBorrador.agregar(cajero);
+        vista.getTxtSetupCajeroNombre().clear();
+        vista.getTxtSetupCajeroUsuario().clear();
+        vista.getTxtSetupCajeroClave().clear();
+        vista.getChkSetupCajBajaProd().setSelected(false);
+        vista.getChkSetupCajFondoCaja().setSelected(false);
+        vista.getLblMensajeSetup().setText("✅ Cajero '" + nombre + "' agregado (" + cajerosSetupBorrador.cantidad() + " en lista). Puedes agregar otro o finalizar.");
+        Platform.runLater(() -> vista.getTxtSetupCajeroNombre().requestFocus());
+    }
+
+    private void quitarCajeroEnSetup() {
+        UsuarioPOS sel = vista.getTsetupCajeros().getSelectionModel().getSelectedItem();
+        if (sel != null) {
+            cajerosSetupBorrador.eliminar(sel);
+        }
+    }
+
+    private void finalizarConfiguracionInicial() {
+        String tienda = vista.getTxtSetupNombreTienda().getText().trim();
+        if (tienda.isEmpty()) {
+            vista.getLblMensajeSetup().setText("⚠ Ingrese el nombre de su minisúper o tienda.");
+            vista.getTxtSetupNombreTienda().requestFocus();
+            return;
+        }
+
+        double fondo;
+        try {
+            fondo = Double.parseDouble(vista.getTxtSetupFondoInicial().getText().trim());
+            if (fondo < 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            vista.getLblMensajeSetup().setText("⚠ Ingrese un fondo inicial válido (>= 0).");
+            vista.getTxtSetupFondoInicial().requestFocus();
+            return;
+        }
+
+        String adminNombre = vista.getTxtSetupAdminNombre().getText().trim();
+        if (adminNombre.isEmpty()) adminNombre = "Administrador Principal";
+        String adminLogin = vista.getTxtSetupAdminUsuario().getText().trim().replace(" ", "");
+        String adminClave = vista.getTxtSetupAdminClave().getText();
+        String adminConf = vista.getTxtSetupAdminConfirmar().getText();
+
+        if (adminLogin.isEmpty() || adminClave.isEmpty()) {
+            vista.getLblMensajeSetup().setText("⚠ El Administrador debe tener un usuario y contraseña.");
+            vista.getTxtSetupAdminClave().requestFocus();
+            return;
+        }
+        if (!adminClave.equals(adminConf)) {
+            vista.getLblMensajeSetup().setText("⚠ La contraseña del Administrador y su confirmación no coinciden.");
+            vista.getTxtSetupAdminConfirmar().selectAll();
+            vista.getTxtSetupAdminConfirmar().requestFocus();
+            return;
+        }
+
+        // Si escribió un cajero en los campos y no presionó "Agregar", validarlo e incluirlo
+        String cajNom = vista.getTxtSetupCajeroNombre().getText().trim();
+        String cajUsr = vista.getTxtSetupCajeroUsuario().getText().trim().replace(" ", "");
+        String cajClv = vista.getTxtSetupCajeroClave().getText();
+        if (!cajNom.isEmpty() || !cajUsr.isEmpty() || !cajClv.isEmpty()) {
+            if (cajNom.isEmpty() || cajUsr.isEmpty() || cajClv.isEmpty()) {
+                vista.getLblMensajeSetup().setText("⚠ Tienes un cajero a medio llenar. Complétalo y presiona 'Agregar Cajero' o limpia esos campos.");
+                return;
+            }
+            agregarCajeroEnSetup();
+            if (!vista.getTxtSetupCajeroNombre().getText().trim().isEmpty()) {
+                return;
+            }
+        }
+
+        UsuarioPOS admin = new UsuarioPOS(
+                "USR-01", adminLogin, adminNombre, UsuarioPOS.hashClave(adminClave), "Administrador",
+                "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "Activo"
+        );
+
+        ConexionBD con = GestorBaseDatosPOS.abrirConexion();
+        try {
+            if (con.getConexion() != null) {
+                try (java.sql.Statement st = con.getConexion().createStatement()) {
+                    st.executeUpdate("DELETE FROM UsuariosPOS");
+                }
+                BaseDatos bd = new BaseDatos(con.getConexion());
+                String cols = "IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol, "
+                        + "PermVentas, PermDescuento, PermProductos, PermInventario, "
+                        + "PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin, "
+                        + "PermBajaProductos, PermEditarFondoCaja, Estado";
+                bd.insertar("UsuariosPOS", cols, admin.aArregloSQL());
+
+                listausuarios.obtenerTodos().clear();
+                listausuarios.agregar(admin);
+
+                int idx = 2;
+                for (UsuarioPOS c : cajerosSetupBorrador.obtenerTodos()) {
+                    c.setIdUsuario(String.format("USR-%02d", idx++));
+                    bd.insertar("UsuariosPOS", cols, c.aArregloSQL());
+                    listausuarios.agregar(c);
+                }
+            }
+        } catch (Exception ex) {
+            mostrarAlerta(AlertType.ERROR, "Error al guardar configuración", ex.getMessage());
+            return;
+        } finally {
+            con.cerrarConexion();
+        }
+
+        String fondoStr = String.format(Locale.US, "%.2f", fondo);
+        GestorBaseDatosPOS.guardarConfiguracion("NOMBRE_NEGOCIO", tienda);
+        GestorBaseDatosPOS.guardarConfiguracion("FONDO_CAJA_INICIAL", fondoStr);
+        GestorBaseDatosPOS.guardarConfiguracion("CONFIGURACION_INICIAL_COMPLETADA", "1");
+
+        aplicarNombreTiendaEnInterfaz(tienda);
+        vista.getTxtFondoCajaInicial().setText(fondoStr);
+        vista.getTusuarios().refresh();
+        actualizarIndicadoresInicio();
+        mostrarPantallaLogin();
+        mostrarAlerta(AlertType.INFORMATION, "Configuración Inicial Completada",
+                "Se guardó '" + tienda + "', el Administrador (" + adminLogin + ") y "
+                + cajerosSetupBorrador.cantidad() + " cajero(s).\nYa puedes iniciar sesión en tu Punto de Venta.");
+    }
+
+    private void mostrarPantallaLogin() {
+        panelActual = "LOGIN";
+        vista.getCintaModulos().setVisible(false);
+        vista.getCintaModulos().setManaged(false);
+        vista.getBtnCerrarSesion().setVisible(false);
+        vista.getBtnCerrarSesion().setManaged(false);
+        vista.getLblUsuarioActivo().setText("👤 Sin sesión activa");
+        vista.getTxtClaveLogin().clear();
+        vista.getLblMensajeLogin().setText("Seleccione su usuario e ingrese su PIN para entrar a caja.");
+        refrescarComboUsuariosLogin();
+        cambiarPanel("LOGIN", null);
+        Platform.runLater(() -> vista.getTxtClaveLogin().requestFocus());
+    }
+
+    private void refrescarComboUsuariosLogin() {
+        UsuarioPOS sel = vista.getCusuarioLogin().getSelectionModel().getSelectedItem();
+        vista.getCusuarioLogin().getItems().clear();
+        for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+            if (u.estaActivo()) {
+                vista.getCusuarioLogin().getItems().add(u);
+            }
+        }
+        if (sel != null && vista.getCusuarioLogin().getItems().contains(sel)) {
+            vista.getCusuarioLogin().getSelectionModel().select(sel);
+        } else if (!vista.getCusuarioLogin().getItems().isEmpty()) {
+            vista.getCusuarioLogin().getSelectionModel().selectFirst();
+            UsuarioPOS primero = vista.getCusuarioLogin().getSelectionModel().getSelectedItem();
+            if (primero != null) {
+                vista.getTxtUsuarioLogin().setText(primero.getUsuario());
+            }
+        }
+    }
+
+    private void intentarIniciarSesion() {
+        String login = vista.getTxtUsuarioLogin().getText().trim();
+        String clave = vista.getTxtClaveLogin().getText();
+
+        if (login.isEmpty()) {
+            UsuarioPOS comboSel = vista.getCusuarioLogin().getSelectionModel().getSelectedItem();
+            if (comboSel != null) login = comboSel.getUsuario();
+        }
+        if (login.isEmpty() || clave.isEmpty()) {
+            vista.getLblMensajeLogin().setText("⚠ Ingrese su usuario y contraseña/PIN.");
+            return;
+        }
+
+        UsuarioPOS encontrado = null;
+        for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+            if (u.getUsuario().equalsIgnoreCase(login)) {
+                encontrado = u;
+                break;
+            }
+        }
+        if (encontrado == null || !encontrado.estaActivo()) {
+            vista.getLblMensajeLogin().setText("⚠ Usuario no encontrado o dado de baja.");
+            vista.getTxtClaveLogin().selectAll();
+            return;
+        }
+        if (!encontrado.verificarClave(clave)) {
+            vista.getLblMensajeLogin().setText("⚠ PIN o contraseña incorrectos. Intente nuevamente.");
+            vista.getTxtClaveLogin().selectAll();
+            vista.getTxtClaveLogin().requestFocus();
+            return;
+        }
+
+        this.usuarioActual = encontrado;
+        vista.getTxtClaveLogin().clear();
+        vista.getCintaModulos().setVisible(true);
+        vista.getCintaModulos().setManaged(true);
+        vista.getBtnCerrarSesion().setVisible(true);
+        vista.getBtnCerrarSesion().setManaged(true);
+        vista.getLblUsuarioActivo().setText("👤 " + encontrado.getNombreCompleto() + " (" + encontrado.getRol() + ")");
+
+        aplicarPermisosUsuario(encontrado);
+        actualizarIndicadoresInicio();
+        abrirPrimerModuloPermitido(encontrado);
+    }
+
+    private void cerrarSesionUsuario() {
+        if (carritoActual.cantidad() > 0) {
+            Alert confirm = new Alert(AlertType.CONFIRMATION);
+            confirm.setTitle("Cambiar de cajero");
+            confirm.setHeaderText("Hay productos en el ticket actual");
+            confirm.setContentText("¿Desea limpiar el ticket actual y cerrar la sesión de " + usuarioActual.getNombreCompleto() + "?");
+            if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+                return;
+            }
+            carritoActual.obtenerTodos().clear();
+            recalcularTotalesCarrito();
+        }
+        this.usuarioActual = null;
+        mostrarPantallaLogin();
+    }
+
+    private void aplicarPermisosUsuario(UsuarioPOS u) {
+        vista.getBtnMenuVentas().setDisable(!u.puedeVentas());
+        vista.getBtnMenuProductos().setDisable(!u.puedeProductos());
+        vista.getBtnMenuInventario().setDisable(!u.puedeInventario());
+        vista.getBtnMenuDevoluciones().setDisable(!u.puedeDevoluciones());
+        vista.getBtnMenuReportes().setDisable(!u.puedeReportes());
+        vista.getBtnMenuIA().setDisable(!u.puedeIA());
+        vista.getBtnMenuInicio().setDisable(!u.puedeCorte());
+        vista.getBtnMenuAdmin().setDisable(!u.puedeAdmin());
+
+        vista.getBtnAccesoVentas().setDisable(!u.puedeVentas());
+        vista.getBtnAccesoProductos().setDisable(!u.puedeProductos());
+        vista.getBtnAccesoInventario().setDisable(!u.puedeInventario());
+        vista.getBtnAccesoDevoluciones().setDisable(!u.puedeDevoluciones());
+        vista.getBtnAccesoReportes().setDisable(!u.puedeReportes());
+        vista.getBtnAccesoIA().setDisable(!u.puedeIA());
+        vista.getBtnAccesoAdmin().setDisable(!u.puedeAdmin());
+
+        boolean puedeDesc = u.puedeDescuento();
+        vista.getTxtDescuentoPct().setDisable(!puedeDesc);
+        vista.getBtnF9DescuentoVenta().setDisable(!puedeDesc);
+        if (!puedeDesc) {
+            vista.getTxtDescuentoPct().setText("0");
+            recalcularTotalesCarrito();
+        }
+
+        boolean puedeBaja = u.puedeBajaProductos();
+        vista.getBtnBajaProducto().setDisable(!puedeBaja);
+        vista.getBtnBajaCategoria().setDisable(!puedeBaja);
+        vista.getBtnBajaSubcategoria().setDisable(!puedeBaja);
+
+        boolean puedeFondo = u.puedeEditarFondoCaja();
+        vista.getTxtFondoCajaInicial().setDisable(!puedeFondo);
+        vista.getTxtFondoCajaInicial().setEditable(puedeFondo);
+    }
+
+    private void abrirPrimerModuloPermitido(UsuarioPOS u) {
+        if (u.puedeVentas()) {
+            cambiarPanel("VENTAS", vista.getBtnMenuVentas());
+            Platform.runLater(() -> vista.getTxtEscanerVenta().requestFocus());
+        } else if (u.puedeCorte()) {
+            cambiarPanel("INICIO", vista.getBtnMenuInicio());
+        } else if (u.puedeProductos()) {
+            cambiarPanel("PRODUCTOS", vista.getBtnMenuProductos());
+        } else if (u.puedeInventario()) {
+            cambiarPanel("INVENTARIO", vista.getBtnMenuInventario());
+        } else if (u.puedeDevoluciones()) {
+            cambiarPanel("DEVOLUCIONES", vista.getBtnMenuDevoluciones());
+        } else if (u.puedeReportes()) {
+            cambiarPanel("REPORTES", vista.getBtnMenuReportes());
+        } else if (u.puedeIA()) {
+            cambiarPanel("IA", vista.getBtnMenuIA());
+        } else if (u.puedeAdmin()) {
+            cambiarPanel("ADMIN", vista.getBtnMenuAdmin());
+        } else {
+            mostrarAlerta(AlertType.WARNING, "Sin módulos asignados",
+                    "Este usuario no tiene permisos activos. Solicite acceso al Administrador.");
+            mostrarPantallaLogin();
+        }
+    }
+
+    private boolean verificarPermiso(boolean permitido, String nombreModulo) {
+        if (usuarioActual == null) {
+            mostrarPantallaLogin();
+            return false;
+        }
+        if (!permitido) {
+            mostrarAlerta(AlertType.WARNING, "Acceso Restringido (eleventa POS)",
+                    "El usuario '" + usuarioActual.getNombreCompleto() + "' no tiene permiso para: " + nombreModulo
+                    + ".\nSolicite autorización al Administrador.");
+            return false;
+        }
+        return true;
+    }
+
+    private void aplicarPresetPermisosPorRol(String rol) {
+        boolean admin = "Administrador".equalsIgnoreCase(rol);
+        vista.getChkPermVentas().setSelected(true);
+        vista.getChkPermDescuento().setSelected(true);
+        vista.getChkPermProductos().setSelected(true);
+        vista.getChkPermInventario().setSelected(true);
+        vista.getChkPermDevoluciones().setSelected(true);
+        vista.getChkPermReportes().setSelected(true);
+        vista.getChkPermIA().setSelected(true);
+        vista.getChkPermCorte().setSelected(true);
+        vista.getChkPermBajaProductos().setSelected(admin);
+        vista.getChkPermEditarFondoCaja().setSelected(admin);
+        vista.getChkPermAdmin().setSelected(admin);
+    }
+
+    private void cargarUsuarioEnFormulario(UsuarioPOS u) {
+        cargandoUsuarioEnFormulario = true;
+        try {
+            vista.getTxtIdUsuario().setText(u.getIdUsuario());
+            vista.getTxtNombreUsuario().setText(u.getNombreCompleto());
+            vista.getTxtLoginUsuario().setText(u.getUsuario());
+            vista.getTxtClaveUsuario().clear();
+            vista.getCrolUsuario().getSelectionModel().select(u.getRol());
+            vista.getChkPermVentas().setSelected("1".equals(u.getPermVentas()));
+            vista.getChkPermDescuento().setSelected("1".equals(u.getPermDescuento()));
+            vista.getChkPermProductos().setSelected("1".equals(u.getPermProductos()));
+            vista.getChkPermInventario().setSelected("1".equals(u.getPermInventario()));
+            vista.getChkPermDevoluciones().setSelected("1".equals(u.getPermDevoluciones()));
+            vista.getChkPermReportes().setSelected("1".equals(u.getPermReportes()));
+            vista.getChkPermIA().setSelected("1".equals(u.getPermIA()));
+            vista.getChkPermCorte().setSelected("1".equals(u.getPermCorte()));
+            vista.getChkPermBajaProductos().setSelected("1".equals(u.getPermBajaProductos()));
+            vista.getChkPermEditarFondoCaja().setSelected("1".equals(u.getPermEditarFondoCaja()));
+            vista.getChkPermAdmin().setSelected("1".equals(u.getPermAdmin()));
+            vista.getBtnBajaUsuario().setText(u.estaActivo() ? "Desactivar Usuario" : "Reactivar Usuario");
+        } finally {
+            cargandoUsuarioEnFormulario = false;
+        }
+    }
+
+    private void limpiarFormularioUsuario() {
+        cargandoUsuarioEnFormulario = true;
+        try {
+            int max = 0;
+            for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+                try {
+                    max = Math.max(max, Integer.parseInt(u.getIdUsuario().replace("USR-", "").trim()));
+                } catch (Exception ignore) {
+                }
+            }
+            vista.getTxtIdUsuario().setText(String.format("USR-%02d", max + 1));
+            vista.getTxtNombreUsuario().clear();
+            vista.getTxtLoginUsuario().clear();
+            vista.getTxtClaveUsuario().clear();
+            vista.getCrolUsuario().getSelectionModel().select("Cajero");
+            aplicarPresetPermisosPorRol("Cajero");
+            vista.getBtnBajaUsuario().setText("Activar / Desactivar");
+        } finally {
+            cargandoUsuarioEnFormulario = false;
+        }
+    }
+
+    private void guardarNuevoUsuario() {
+        String id = vista.getTxtIdUsuario().getText().trim();
+        String nombre = vista.getTxtNombreUsuario().getText().trim();
+        String login = vista.getTxtLoginUsuario().getText().trim().replace(" ", "");
+        String clave = vista.getTxtClaveUsuario().getText();
+        String rol = vista.getCrolUsuario().getSelectionModel().getSelectedItem();
+
+        if (id.isEmpty() || nombre.isEmpty() || login.isEmpty() || clave.isEmpty() || rol == null) {
+            mostrarAlerta(AlertType.WARNING, "Datos incompletos",
+                    "Ingrese ID, Nombre Completo, Usuario (sin espacios), Clave/PIN y Rol.");
+            return;
+        }
+        for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+            if (u.getIdUsuario().equalsIgnoreCase(id) || u.getUsuario().equalsIgnoreCase(login)) {
+                mostrarAlerta(AlertType.WARNING, "Usuario duplicado",
+                        "Ya existe un usuario con ese ID o nombre de acceso.");
+                return;
+            }
+        }
+
+        UsuarioPOS nuevo = construirUsuarioDesdeFormulario(id, login, nombre, UsuarioPOS.hashClave(clave), rol, "Activo");
+        ConexionBD con = GestorBaseDatosPOS.abrirConexion();
+        new BaseDatos(con.getConexion()).insertar("UsuariosPOS",
+                "IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol, "
+                + "PermVentas, PermDescuento, PermProductos, PermInventario, "
+                + "PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin, "
+                + "PermBajaProductos, PermEditarFondoCaja, Estado",
+                nuevo.aArregloSQL());
+        con.cerrarConexion();
+
+        listausuarios.agregar(nuevo);
+        vista.getTusuarios().refresh();
+        refrescarComboUsuariosLogin();
+        limpiarFormularioUsuario();
+        mostrarAlerta(AlertType.INFORMATION, "Usuario Creado",
+                "Se registró a '" + nombre + "' (" + rol + ") con sus permisos asignados.");
+    }
+
+    private void modificarUsuarioExistente() {
+        String id = vista.getTxtIdUsuario().getText().trim();
+        UsuarioPOS sel = null;
+        for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+            if (u.getIdUsuario().equalsIgnoreCase(id)) {
+                sel = u;
+                break;
+            }
+        }
+        if (sel == null) {
+            mostrarAlerta(AlertType.WARNING, "Seleccione un usuario", "Seleccione un usuario de la tabla para guardar cambios.");
+            return;
+        }
+        String nombre = vista.getTxtNombreUsuario().getText().trim();
+        String login = vista.getTxtLoginUsuario().getText().trim().replace(" ", "");
+        String clave = vista.getTxtClaveUsuario().getText();
+        String rol = vista.getCrolUsuario().getSelectionModel().getSelectedItem();
+        if (nombre.isEmpty() || login.isEmpty() || rol == null) {
+            mostrarAlerta(AlertType.WARNING, "Datos requeridos", "Nombre, usuario y rol son obligatorios.");
+            return;
+        }
+        for (UsuarioPOS otro : listausuarios.obtenerTodos()) {
+            if (!otro.getIdUsuario().equalsIgnoreCase(sel.getIdUsuario())
+                    && otro.getUsuario().equalsIgnoreCase(login)) {
+                mostrarAlerta(AlertType.WARNING, "Usuario en uso", "Ese nombre de acceso ya pertenece a otro usuario.");
+                return;
+            }
+        }
+
+        String hashFinal = clave.isEmpty() ? sel.getClaveHash() : UsuarioPOS.hashClave(clave);
+        UsuarioPOS actualizado = construirUsuarioDesdeFormulario(sel.getIdUsuario(), login, nombre, hashFinal, rol, sel.getEstado());
+
+        String cond = condIgual("IdUsuario", sel.getIdUsuario());
+        ConexionBD con = GestorBaseDatosPOS.abrirConexion();
+        BaseDatos bd = new BaseDatos(con.getConexion());
+        bd.modificar("UsuariosPOS", "Usuario", actualizado.getUsuario(), cond);
+        bd.modificar("UsuariosPOS", "NombreCompleto", actualizado.getNombreCompleto(), cond);
+        bd.modificar("UsuariosPOS", "ClaveHash", actualizado.getClaveHash(), cond);
+        bd.modificar("UsuariosPOS", "Rol", actualizado.getRol(), cond);
+        bd.modificar("UsuariosPOS", "PermVentas", actualizado.getPermVentas(), cond);
+        bd.modificar("UsuariosPOS", "PermDescuento", actualizado.getPermDescuento(), cond);
+        bd.modificar("UsuariosPOS", "PermProductos", actualizado.getPermProductos(), cond);
+        bd.modificar("UsuariosPOS", "PermInventario", actualizado.getPermInventario(), cond);
+        bd.modificar("UsuariosPOS", "PermDevoluciones", actualizado.getPermDevoluciones(), cond);
+        bd.modificar("UsuariosPOS", "PermReportes", actualizado.getPermReportes(), cond);
+        bd.modificar("UsuariosPOS", "PermIA", actualizado.getPermIA(), cond);
+        bd.modificar("UsuariosPOS", "PermCorte", actualizado.getPermCorte(), cond);
+        bd.modificar("UsuariosPOS", "PermAdmin", actualizado.getPermAdmin(), cond);
+        bd.modificar("UsuariosPOS", "PermBajaProductos", actualizado.getPermBajaProductos(), cond);
+        bd.modificar("UsuariosPOS", "PermEditarFondoCaja", actualizado.getPermEditarFondoCaja(), cond);
+        con.cerrarConexion();
+
+        listausuarios.modificar(actualizado);
+        vista.getTusuarios().refresh();
+        refrescarComboUsuariosLogin();
+
+        if (usuarioActual != null && usuarioActual.getIdUsuario().equalsIgnoreCase(actualizado.getIdUsuario())) {
+            usuarioActual = actualizado;
+            vista.getLblUsuarioActivo().setText("👤 " + actualizado.getNombreCompleto() + " (" + actualizado.getRol() + ")");
+            aplicarPermisosUsuario(actualizado);
+        }
+        mostrarAlerta(AlertType.INFORMATION, "Permisos Actualizados",
+                "Se guardaron los datos y permisos de '" + nombre + "'.");
+    }
+
+    private void alternarBajaLogicaUsuario() {
+        UsuarioPOS sel = vista.getTusuarios().getSelectionModel().getSelectedItem();
+        if (sel == null) {
+            mostrarAlerta(AlertType.WARNING, "Seleccione un usuario", "Seleccione un usuario en la tabla.");
+            return;
+        }
+        if (usuarioActual != null && sel.getIdUsuario().equalsIgnoreCase(usuarioActual.getIdUsuario())) {
+            mostrarAlerta(AlertType.WARNING, "Acción no permitida", "No puede desactivar el usuario con sesión actualmente abierta.");
+            return;
+        }
+        if (sel.estaActivo() && sel.esAdministrador()) {
+            int adminsActivos = 0;
+            for (UsuarioPOS u : listausuarios.obtenerTodos()) {
+                if (u.estaActivo() && u.esAdministrador()) adminsActivos++;
+            }
+            if (adminsActivos <= 1) {
+                mostrarAlerta(AlertType.WARNING, "Administrador requerido", "Debe permanecer al menos un Administrador activo.");
+                return;
+            }
+        }
+
+        if (sel.estaActivo()) sel.darBajaLogica(); else sel.reactivar();
+        ConexionBD con = GestorBaseDatosPOS.abrirConexion();
+        new BaseDatos(con.getConexion()).modificar("UsuariosPOS", "Estado", sel.getEstado(), condIgual("IdUsuario", sel.getIdUsuario()));
+        con.cerrarConexion();
+
+        listausuarios.modificar(sel);
+        vista.getTusuarios().refresh();
+        refrescarComboUsuariosLogin();
+        vista.getBtnBajaUsuario().setText(sel.estaActivo() ? "Desactivar Usuario" : "Reactivar Usuario");
+    }
+
+    private UsuarioPOS construirUsuarioDesdeFormulario(String id, String login, String nombre, String hash, String rol, String estado) {
+        boolean esAdmin = "Administrador".equalsIgnoreCase(rol);
+        return new UsuarioPOS(
+                id, login, nombre, hash, rol,
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermVentas().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermDescuento().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermProductos().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermInventario().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermDevoluciones().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermReportes().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermIA().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermCorte().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermAdmin().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermBajaProductos().isSelected()),
+                UsuarioPOS.boolAPerm(esAdmin || vista.getChkPermEditarFondoCaja().isSelected()),
+                estado
+        );
+    }
+
+    private void ciclarPaletaColores() {
+        String[] orden = {"ELEVENTA_AZUL", "ESMERALDA_TIENDA", "GRAFITO_OSCURO", "TERRACOTA_CALIDO", "INDIGO_EJECUTIVO"};
+        int idx = 0;
+        for (int i = 0; i < orden.length; i++) {
+            if (orden[i].equalsIgnoreCase(paletaActual)) {
+                idx = (i + 1) % orden.length;
+                break;
+            }
+        }
+        aplicarPaleta(orden[idx], true);
+    }
+
+    private void aplicarPaleta(String clavePaleta, boolean guardarEnBD) {
+        String claseCss;
+        String nombreAmigable;
+        switch (clavePaleta != null ? clavePaleta : "ELEVENTA_AZUL") {
+            case "ESMERALDA_TIENDA":
+                claseCss = "tema-esmeralda";
+                nombreAmigable = "Verde Esmeralda (Minisúper)";
+                paletaActual = "ESMERALDA_TIENDA";
+                break;
+            case "GRAFITO_OSCURO":
+                claseCss = "tema-oscuro";
+                nombreAmigable = "Modo Oscuro Pro (Grafito y Cian)";
+                paletaActual = "GRAFITO_OSCURO";
+                break;
+            case "TERRACOTA_CALIDO":
+                claseCss = "tema-naranja";
+                nombreAmigable = "Retail Cálido (Terracota y Ámbar)";
+                paletaActual = "TERRACOTA_CALIDO";
+                break;
+            case "INDIGO_EJECUTIVO":
+                claseCss = "tema-indigo";
+                nombreAmigable = "Índigo Ejecutivo";
+                paletaActual = "INDIGO_EJECUTIVO";
+                break;
+            default:
+                claseCss = "tema-eleventa";
+                nombreAmigable = "eleventa Clásico (Azul Corporativo)";
+                paletaActual = "ELEVENTA_AZUL";
+                break;
+        }
+
+        List<String> clases = vista.getRootPrincipal().getStyleClass();
+        clases.removeAll(java.util.Arrays.asList("tema-eleventa", "tema-esmeralda", "tema-oscuro", "tema-naranja", "tema-indigo"));
+        clases.add(claseCss);
+        vista.getLblPaletaActual().setText("Paleta activa: " + nombreAmigable);
+
+        if (guardarEnBD) {
+            GestorBaseDatosPOS.guardarConfiguracion("PALETA_COLORES", paletaActual);
+        }
+        configurarCeldasComboUsuarios();
+    }
+
+    private void configurarCeldasComboUsuarios() {
+        boolean oscuro = "GRAFITO_OSCURO".equals(paletaActual);
+        String bgNormal = oscuro ? "#0f172a" : "#ffffff";
+        String txtNormal = oscuro ? "#f8fafc" : "#0f172a";
+        String bgSel = oscuro ? "#0284c7" : "#1b6ca8";
+
+        vista.getCusuarioLogin().setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(UsuarioPOS item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    setText(item.toString());
+                    setStyle("-fx-text-fill: " + txtNormal + "; -fx-background-color: transparent; -fx-font-weight: bold;");
+                }
+            }
+        });
+
+        vista.getCusuarioLogin().setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(UsuarioPOS item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setStyle("-fx-background-color: " + bgNormal + ";");
+                } else {
+                    setText(item.toString());
+                    if (isSelected()) {
+                        setStyle("-fx-background-color: " + bgSel + "; -fx-text-fill: #ffffff; -fx-font-weight: bold;");
+                    } else {
+                        setStyle("-fx-background-color: " + bgNormal + "; -fx-text-fill: " + txtNormal + ";");
+                    }
+                }
+            }
+        });
+    }
+
+    public boolean confirmarYSalirConBackup() {
+        // 1ª Advertencia de cierre
+        Alert adv = new Alert(AlertType.WARNING);
+        adv.setTitle("Advertencia de Cierre — " + nombreTienda);
+        adv.setHeaderText("¿Está seguro de que desea cerrar el Punto de Venta?");
+        adv.setContentText("Verifique que no queden ventas o cobros pendientes antes de salir.\n\n"
+                + "¿Desea continuar con el proceso de cierre?");
+        ButtonType btnContinuar = new ButtonType("Sí, continuar", ButtonData.OK_DONE);
+        ButtonType btnCancelar1 = new ButtonType("Cancelar", ButtonData.CANCEL_CLOSE);
+        adv.getButtonTypes().setAll(btnContinuar, btnCancelar1);
+        if (adv.showAndWait().orElse(btnCancelar1) != btnContinuar) {
+            return false;
+        }
+
+        // 2ª Confirmación final
+        Alert conf2 = new Alert(AlertType.CONFIRMATION);
+        conf2.setTitle("Segunda Confirmación — Cerrar POS");
+        conf2.setHeaderText("Confirmación final requerida para salir");
+        conf2.setContentText("Al confirmar, se realizará un respaldo local completo de la base de datos "
+                + "y se cerrará el sistema.\n\n¿Confirma definitivamente que desea salir?");
+        ButtonType btnSalirYRespaldar = new ButtonType("Sí, hacer backup y cerrar", ButtonData.OK_DONE);
+        ButtonType btnCancelar2 = new ButtonType("No, volver al POS", ButtonData.CANCEL_CLOSE);
+        conf2.getButtonTypes().setAll(btnSalirYRespaldar, btnCancelar2);
+        if (conf2.showAndWait().orElse(btnCancelar2) != btnSalirYRespaldar) {
+            return false;
+        }
+
+        // Backup local al confirmar ambas veces
+        try {
+            GestorBaseDatosPOS.exportarRespaldoProductosSQL(listaproductos);
+            File backup = GestorBaseDatosPOS.crearBackupLocal();
+            mostrarAlerta(AlertType.INFORMATION, "Backup Local Completado",
+                    "Respaldo local guardado correctamente antes de cerrar:\n" + backup.getAbsolutePath());
+            return true;
+        } catch (Exception ex) {
+            Alert err = new Alert(AlertType.ERROR);
+            err.setTitle("Error al crear Backup Local");
+            err.setHeaderText("No se pudo generar el respaldo local");
+            err.setContentText(ex.getMessage() + "\n\n¿Desea cerrar el sistema de todas formas?");
+            ButtonType btnForzar = new ButtonType("Cerrar de todas formas", ButtonData.OK_DONE);
+            ButtonType btnQuedar = new ButtonType("Volver al POS", ButtonData.CANCEL_CLOSE);
+            err.getButtonTypes().setAll(btnForzar, btnQuedar);
+            return err.showAndWait().orElse(btnQuedar) == btnForzar;
+        }
     }
 
     private Producto buscarProductoPorBarrasOCodigo(String entrada) {
@@ -1866,7 +3052,14 @@ public class ControladorPrincipal {
     }
 
     private String generarFolio(String prefijo) {
-        return prefijo + "-" + (System.currentTimeMillis() % 1000000);
+        String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"));
+        int seq = SECUENCIA_FOLIO.getAndIncrement() % 1000;
+        return String.format(Locale.US, "%s-%s-%03d", prefijo, hora, seq);
+    }
+
+    private String condIgual(String columna, String valor) {
+        String seguro = valor == null ? "" : valor.replace("'", "''");
+        return columna + " = '" + seguro + "'";
     }
 
     private void cargarImagenSegura(javafx.scene.image.ImageView visor, String ruta) {

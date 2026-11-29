@@ -7,25 +7,41 @@ import Principal.SistemaPuntoVentaPOS.Modelo.MovimientoInventario;
 import Principal.SistemaPuntoVentaPOS.Modelo.Producto;
 import Principal.SistemaPuntoVentaPOS.Modelo.ReporteJasperBase;
 import Principal.SistemaPuntoVentaPOS.Modelo.Subcategoria;
+import Principal.SistemaPuntoVentaPOS.Modelo.UsuarioPOS;
 import Principal.SistemaPuntoVentaPOS.Modelo.Venta;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 public class Cvista {
 
-    // Barra superior y menú lateral
+    // Barra superior y menú de módulos
+    @FXML private BorderPane rootPrincipal;
+    @FXML private Label lblNombreTiendaHeader;
+    @FXML private Label lblUsuarioActivo;
     @FXML private Label lblEstadoBD;
     @FXML private Label lblContadorCatalogo;
+    @FXML private Button btnCambiarPaletaRapido;
+    @FXML private Button btnCerrarSesion;
+    @FXML private Label lblFechaHora;
+    @FXML private HBox cintaModulos;
+    @FXML private HBox barraInferior;
+    @FXML private Label lblAtajosBarra;
     @FXML private Button btnMenuInicio;
     @FXML private Button btnMenuVentas;
     @FXML private Button btnMenuProductos;
@@ -33,6 +49,39 @@ public class Cvista {
     @FXML private Button btnMenuDevoluciones;
     @FXML private Button btnMenuReportes;
     @FXML private Button btnMenuIA;
+    @FXML private Button btnMenuAdmin;
+
+    // -1. Asistente de Configuración Inicial (Primera vez)
+    @FXML private StackPane paneSetupInicial;
+    @FXML private TextField txtSetupNombreTienda;
+    @FXML private TextField txtSetupFondoInicial;
+    @FXML private TextField txtSetupAdminNombre;
+    @FXML private TextField txtSetupAdminUsuario;
+    @FXML private PasswordField txtSetupAdminClave;
+    @FXML private PasswordField txtSetupAdminConfirmar;
+    @FXML private TextField txtSetupCajeroNombre;
+    @FXML private TextField txtSetupCajeroUsuario;
+    @FXML private PasswordField txtSetupCajeroClave;
+    @FXML private CheckBox chkSetupCajBajaProd;
+    @FXML private CheckBox chkSetupCajFondoCaja;
+    @FXML private Button btnSetupAgregarCajero;
+    @FXML private Button btnSetupQuitarCajero;
+    @FXML private TableView<UsuarioPOS> TsetupCajeros;
+    @FXML private TableColumn<UsuarioPOS, String> colScUsuario;
+    @FXML private TableColumn<UsuarioPOS, String> colScNombre;
+    @FXML private TableColumn<UsuarioPOS, String> colScPermisos;
+    @FXML private Label lblMensajeSetup;
+    @FXML private Button btnSetupFinalizar;
+
+    // 0. Menú de Inicio / Login
+    @FXML private StackPane paneLogin;
+    @FXML private Label lblNombreTiendaLogin;
+    @FXML private ComboBox<UsuarioPOS> CusuarioLogin;
+    @FXML private TextField txtUsuarioLogin;
+    @FXML private PasswordField txtClaveLogin;
+    @FXML private Label lblMensajeLogin;
+    @FXML private Label lblHintLogin;
+    @FXML private Button btnIniciarSesion;
 
     // Paneles principales
     @FXML private VBox paneInicio;
@@ -42,23 +91,52 @@ public class Cvista {
     @FXML private VBox paneDevoluciones;
     @FXML private VBox paneReportes;
     @FXML private VBox paneIA;
+    @FXML private VBox paneAdmin;
 
-    // 1. Inicio / Dashboard
+    // 1. Inicio / Corte del Día y Dashboard
+    @FXML private Label lblCorteCajeroTurno;
+    @FXML private TextField txtFondoCajaInicial;
+    @FXML private Button btnActualizarCorte;
+    @FXML private Button btnGenerarCorteTurno;
     @FXML private Label lblKpiProductos;
     @FXML private Label lblKpiAlertasStock;
     @FXML private Label lblKpiVentasHoy;
     @FXML private Label lblKpiIngresosNetos;
+    @FXML private Label lblCorteTicketsHoy;
+    @FXML private Label lblCorteFondoCaja;
+    @FXML private Label lblCorteEfectivo;
+    @FXML private Label lblCorteTarjeta;
+    @FXML private Label lblCorteTransferencia;
+    @FXML private Label lblCorteDevoluciones;
+    @FXML private Label lblCorteEfectivoCaja;
+    @FXML private Label lblCorteNetoCaja;
+    @FXML private TableView<Venta> TventasCorte;
+    @FXML private TableColumn<Venta, String> colVcFolio;
+    @FXML private TableColumn<Venta, String> colVcHora;
+    @FXML private TableColumn<Venta, String> colVcCajero;
+    @FXML private TableColumn<Venta, String> colVcCliente;
+    @FXML private TableColumn<Venta, String> colVcPago;
+    @FXML private TableColumn<Venta, String> colVcTotal;
+    @FXML private TableColumn<Venta, String> colVcEstado;
+    @FXML private TextArea txtResumenCorte;
     @FXML private Button btnAccesoVentas;
     @FXML private Button btnAccesoProductos;
     @FXML private Button btnAccesoInventario;
     @FXML private Button btnAccesoDevoluciones;
     @FXML private Button btnAccesoReportes;
     @FXML private Button btnAccesoIA;
+    @FXML private Button btnAccesoAdmin;
 
     // 2. Punto de Venta (Caja POS)
     @FXML private TextField txtEscanerVenta;
     @FXML private TextField txtCantidadVenta;
     @FXML private Button btnEscanearAgregarVenta;
+    @FXML private Button btnF10BuscarVenta;
+    @FXML private Button btnF9DescuentoVenta;
+    @FXML private Label lblArticulosCarrito;
+    @FXML private TabPane tabPaneDerechaVenta;
+    @FXML private Tab tabCatalogoVenta;
+    @FXML private Tab tabTicketVenta;
     @FXML private ComboBox<String> CfiltroCatVenta;
     @FXML private TextField txtBuscarProdVenta;
     @FXML private Button btnBuscarProdVenta;
@@ -91,6 +169,11 @@ public class Cvista {
     @FXML private Label lblImpuestosVenta;
     @FXML private Label lblTotalVenta;
     @FXML private Label lblCambioVenta;
+    @FXML private Button btnPagoExacto;
+    @FXML private Button btnPago50;
+    @FXML private Button btnPago100;
+    @FXML private Button btnPago200;
+    @FXML private Button btnPago500;
     @FXML private Button btnCobrarVenta;
     @FXML private TextArea txtTicketVenta;
 
@@ -244,9 +327,55 @@ public class Cvista {
     @FXML private TextField txtPreguntaIA;
     @FXML private Button btnConsultarIA;
 
+    // 8. Administración: Cajeros, Permisos y Paleta de Colores
+    @FXML private TextField txtIdUsuario;
+    @FXML private ComboBox<String> CrolUsuario;
+    @FXML private TextField txtNombreUsuario;
+    @FXML private TextField txtLoginUsuario;
+    @FXML private PasswordField txtClaveUsuario;
+    @FXML private CheckBox chkPermVentas;
+    @FXML private CheckBox chkPermDescuento;
+    @FXML private CheckBox chkPermProductos;
+    @FXML private CheckBox chkPermInventario;
+    @FXML private CheckBox chkPermDevoluciones;
+    @FXML private CheckBox chkPermReportes;
+    @FXML private CheckBox chkPermIA;
+    @FXML private CheckBox chkPermCorte;
+    @FXML private CheckBox chkPermBajaProductos;
+    @FXML private CheckBox chkPermEditarFondoCaja;
+    @FXML private CheckBox chkPermAdmin;
+    @FXML private Button btnGuardarUsuario;
+    @FXML private Button btnModificarUsuario;
+    @FXML private Button btnBajaUsuario;
+    @FXML private Button btnLimpiarUsuario;
+    @FXML private TableView<UsuarioPOS> Tusuarios;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrId;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrLogin;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrNombre;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrRol;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrPermisos;
+    @FXML private TableColumn<UsuarioPOS, String> colUsrEstado;
+    @FXML private TextField txtConfigNombreTienda;
+    @FXML private Button btnGuardarNombreTienda;
+    @FXML private Label lblPaletaActual;
+    @FXML private Button btnPaletaEleventa;
+    @FXML private Button btnPaletaEsmeralda;
+    @FXML private Button btnPaletaOscuro;
+    @FXML private Button btnPaletaNaranja;
+    @FXML private Button btnPaletaIndigo;
+
     // Getters
+    public BorderPane getRootPrincipal() { return rootPrincipal; }
+    public Label getLblNombreTiendaHeader() { return lblNombreTiendaHeader; }
+    public Label getLblUsuarioActivo() { return lblUsuarioActivo; }
     public Label getLblEstadoBD() { return lblEstadoBD; }
     public Label getLblContadorCatalogo() { return lblContadorCatalogo; }
+    public Button getBtnCambiarPaletaRapido() { return btnCambiarPaletaRapido; }
+    public Button getBtnCerrarSesion() { return btnCerrarSesion; }
+    public Label getLblFechaHora() { return lblFechaHora; }
+    public HBox getCintaModulos() { return cintaModulos; }
+    public HBox getBarraInferior() { return barraInferior; }
+    public Label getLblAtajosBarra() { return lblAtajosBarra; }
     public Button getBtnMenuInicio() { return btnMenuInicio; }
     public Button getBtnMenuVentas() { return btnMenuVentas; }
     public Button getBtnMenuProductos() { return btnMenuProductos; }
@@ -254,6 +383,37 @@ public class Cvista {
     public Button getBtnMenuDevoluciones() { return btnMenuDevoluciones; }
     public Button getBtnMenuReportes() { return btnMenuReportes; }
     public Button getBtnMenuIA() { return btnMenuIA; }
+    public Button getBtnMenuAdmin() { return btnMenuAdmin; }
+
+    public StackPane getPaneSetupInicial() { return paneSetupInicial; }
+    public TextField getTxtSetupNombreTienda() { return txtSetupNombreTienda; }
+    public TextField getTxtSetupFondoInicial() { return txtSetupFondoInicial; }
+    public TextField getTxtSetupAdminNombre() { return txtSetupAdminNombre; }
+    public TextField getTxtSetupAdminUsuario() { return txtSetupAdminUsuario; }
+    public PasswordField getTxtSetupAdminClave() { return txtSetupAdminClave; }
+    public PasswordField getTxtSetupAdminConfirmar() { return txtSetupAdminConfirmar; }
+    public TextField getTxtSetupCajeroNombre() { return txtSetupCajeroNombre; }
+    public TextField getTxtSetupCajeroUsuario() { return txtSetupCajeroUsuario; }
+    public PasswordField getTxtSetupCajeroClave() { return txtSetupCajeroClave; }
+    public CheckBox getChkSetupCajBajaProd() { return chkSetupCajBajaProd; }
+    public CheckBox getChkSetupCajFondoCaja() { return chkSetupCajFondoCaja; }
+    public Button getBtnSetupAgregarCajero() { return btnSetupAgregarCajero; }
+    public Button getBtnSetupQuitarCajero() { return btnSetupQuitarCajero; }
+    public TableView<UsuarioPOS> getTsetupCajeros() { return TsetupCajeros; }
+    public TableColumn<UsuarioPOS, String> getColScUsuario() { return colScUsuario; }
+    public TableColumn<UsuarioPOS, String> getColScNombre() { return colScNombre; }
+    public TableColumn<UsuarioPOS, String> getColScPermisos() { return colScPermisos; }
+    public Label getLblMensajeSetup() { return lblMensajeSetup; }
+    public Button getBtnSetupFinalizar() { return btnSetupFinalizar; }
+
+    public StackPane getPaneLogin() { return paneLogin; }
+    public Label getLblNombreTiendaLogin() { return lblNombreTiendaLogin; }
+    public ComboBox<UsuarioPOS> getCusuarioLogin() { return CusuarioLogin; }
+    public TextField getTxtUsuarioLogin() { return txtUsuarioLogin; }
+    public PasswordField getTxtClaveLogin() { return txtClaveLogin; }
+    public Label getLblMensajeLogin() { return lblMensajeLogin; }
+    public Label getLblHintLogin() { return lblHintLogin; }
+    public Button getBtnIniciarSesion() { return btnIniciarSesion; }
 
     public VBox getPaneInicio() { return paneInicio; }
     public VBox getPaneVentas() { return paneVentas; }
@@ -262,21 +422,50 @@ public class Cvista {
     public VBox getPaneDevoluciones() { return paneDevoluciones; }
     public VBox getPaneReportes() { return paneReportes; }
     public VBox getPaneIA() { return paneIA; }
+    public VBox getPaneAdmin() { return paneAdmin; }
 
+    public Label getLblCorteCajeroTurno() { return lblCorteCajeroTurno; }
+    public TextField getTxtFondoCajaInicial() { return txtFondoCajaInicial; }
+    public Button getBtnActualizarCorte() { return btnActualizarCorte; }
+    public Button getBtnGenerarCorteTurno() { return btnGenerarCorteTurno; }
     public Label getLblKpiProductos() { return lblKpiProductos; }
     public Label getLblKpiAlertasStock() { return lblKpiAlertasStock; }
     public Label getLblKpiVentasHoy() { return lblKpiVentasHoy; }
     public Label getLblKpiIngresosNetos() { return lblKpiIngresosNetos; }
+    public Label getLblCorteTicketsHoy() { return lblCorteTicketsHoy; }
+    public Label getLblCorteFondoCaja() { return lblCorteFondoCaja; }
+    public Label getLblCorteEfectivo() { return lblCorteEfectivo; }
+    public Label getLblCorteTarjeta() { return lblCorteTarjeta; }
+    public Label getLblCorteTransferencia() { return lblCorteTransferencia; }
+    public Label getLblCorteDevoluciones() { return lblCorteDevoluciones; }
+    public Label getLblCorteEfectivoCaja() { return lblCorteEfectivoCaja; }
+    public Label getLblCorteNetoCaja() { return lblCorteNetoCaja; }
+    public TableView<Venta> getTventasCorte() { return TventasCorte; }
+    public TableColumn<Venta, String> getColVcFolio() { return colVcFolio; }
+    public TableColumn<Venta, String> getColVcHora() { return colVcHora; }
+    public TableColumn<Venta, String> getColVcCajero() { return colVcCajero; }
+    public TableColumn<Venta, String> getColVcCliente() { return colVcCliente; }
+    public TableColumn<Venta, String> getColVcPago() { return colVcPago; }
+    public TableColumn<Venta, String> getColVcTotal() { return colVcTotal; }
+    public TableColumn<Venta, String> getColVcEstado() { return colVcEstado; }
+    public TextArea getTxtResumenCorte() { return txtResumenCorte; }
     public Button getBtnAccesoVentas() { return btnAccesoVentas; }
     public Button getBtnAccesoProductos() { return btnAccesoProductos; }
     public Button getBtnAccesoInventario() { return btnAccesoInventario; }
     public Button getBtnAccesoDevoluciones() { return btnAccesoDevoluciones; }
     public Button getBtnAccesoReportes() { return btnAccesoReportes; }
     public Button getBtnAccesoIA() { return btnAccesoIA; }
+    public Button getBtnAccesoAdmin() { return btnAccesoAdmin; }
 
     public TextField getTxtEscanerVenta() { return txtEscanerVenta; }
     public TextField getTxtCantidadVenta() { return txtCantidadVenta; }
     public Button getBtnEscanearAgregarVenta() { return btnEscanearAgregarVenta; }
+    public Button getBtnF10BuscarVenta() { return btnF10BuscarVenta; }
+    public Button getBtnF9DescuentoVenta() { return btnF9DescuentoVenta; }
+    public Label getLblArticulosCarrito() { return lblArticulosCarrito; }
+    public TabPane getTabPaneDerechaVenta() { return tabPaneDerechaVenta; }
+    public Tab getTabCatalogoVenta() { return tabCatalogoVenta; }
+    public Tab getTabTicketVenta() { return tabTicketVenta; }
     public ComboBox<String> getCfiltroCatVenta() { return CfiltroCatVenta; }
     public TextField getTxtBuscarProdVenta() { return txtBuscarProdVenta; }
     public Button getBtnBuscarProdVenta() { return btnBuscarProdVenta; }
@@ -309,6 +498,11 @@ public class Cvista {
     public Label getLblImpuestosVenta() { return lblImpuestosVenta; }
     public Label getLblTotalVenta() { return lblTotalVenta; }
     public Label getLblCambioVenta() { return lblCambioVenta; }
+    public Button getBtnPagoExacto() { return btnPagoExacto; }
+    public Button getBtnPago50() { return btnPago50; }
+    public Button getBtnPago100() { return btnPago100; }
+    public Button getBtnPago200() { return btnPago200; }
+    public Button getBtnPago500() { return btnPago500; }
     public Button getBtnCobrarVenta() { return btnCobrarVenta; }
     public TextArea getTxtTicketVenta() { return txtTicketVenta; }
 
@@ -454,4 +648,40 @@ public class Cvista {
     public TextArea getTxtSalidaIA() { return txtSalidaIA; }
     public TextField getTxtPreguntaIA() { return txtPreguntaIA; }
     public Button getBtnConsultarIA() { return btnConsultarIA; }
+
+    public TextField getTxtIdUsuario() { return txtIdUsuario; }
+    public ComboBox<String> getCrolUsuario() { return CrolUsuario; }
+    public TextField getTxtNombreUsuario() { return txtNombreUsuario; }
+    public TextField getTxtLoginUsuario() { return txtLoginUsuario; }
+    public PasswordField getTxtClaveUsuario() { return txtClaveUsuario; }
+    public CheckBox getChkPermVentas() { return chkPermVentas; }
+    public CheckBox getChkPermDescuento() { return chkPermDescuento; }
+    public CheckBox getChkPermProductos() { return chkPermProductos; }
+    public CheckBox getChkPermInventario() { return chkPermInventario; }
+    public CheckBox getChkPermDevoluciones() { return chkPermDevoluciones; }
+    public CheckBox getChkPermReportes() { return chkPermReportes; }
+    public CheckBox getChkPermIA() { return chkPermIA; }
+    public CheckBox getChkPermCorte() { return chkPermCorte; }
+    public CheckBox getChkPermBajaProductos() { return chkPermBajaProductos; }
+    public CheckBox getChkPermEditarFondoCaja() { return chkPermEditarFondoCaja; }
+    public CheckBox getChkPermAdmin() { return chkPermAdmin; }
+    public Button getBtnGuardarUsuario() { return btnGuardarUsuario; }
+    public Button getBtnModificarUsuario() { return btnModificarUsuario; }
+    public Button getBtnBajaUsuario() { return btnBajaUsuario; }
+    public Button getBtnLimpiarUsuario() { return btnLimpiarUsuario; }
+    public TableView<UsuarioPOS> getTusuarios() { return Tusuarios; }
+    public TableColumn<UsuarioPOS, String> getColUsrId() { return colUsrId; }
+    public TableColumn<UsuarioPOS, String> getColUsrLogin() { return colUsrLogin; }
+    public TableColumn<UsuarioPOS, String> getColUsrNombre() { return colUsrNombre; }
+    public TableColumn<UsuarioPOS, String> getColUsrRol() { return colUsrRol; }
+    public TableColumn<UsuarioPOS, String> getColUsrPermisos() { return colUsrPermisos; }
+    public TableColumn<UsuarioPOS, String> getColUsrEstado() { return colUsrEstado; }
+    public TextField getTxtConfigNombreTienda() { return txtConfigNombreTienda; }
+    public Button getBtnGuardarNombreTienda() { return btnGuardarNombreTienda; }
+    public Label getLblPaletaActual() { return lblPaletaActual; }
+    public Button getBtnPaletaEleventa() { return btnPaletaEleventa; }
+    public Button getBtnPaletaEsmeralda() { return btnPaletaEsmeralda; }
+    public Button getBtnPaletaOscuro() { return btnPaletaOscuro; }
+    public Button getBtnPaletaNaranja() { return btnPaletaNaranja; }
+    public Button getBtnPaletaIndigo() { return btnPaletaIndigo; }
 }

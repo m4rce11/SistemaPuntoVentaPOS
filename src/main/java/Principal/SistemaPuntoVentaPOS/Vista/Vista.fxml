@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.DatePicker?>
 <?import javafx.scene.control.Label?>
@@ -22,45 +23,51 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="760.0" prefWidth="1280.0"
+<BorderPane fx:id="rootPrincipal" prefHeight="760.0" prefWidth="1280.0"
+            styleClass="tema-eleventa"
             fx:controller="Principal.SistemaPuntoVentaPOS.Controlador.Cvista"
             xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1">
 
-    <!-- BARRA SUPERIOR -->
+    <!-- ENCABEZADO + CINTA DE MÓDULOS ESTILO ELEVENTA -->
     <top>
-        <HBox alignment="CENTER_LEFT" spacing="18.0" styleClass="barra-superior">
+        <VBox>
             <children>
-                <Label text="MINISÚPER Y ABARROTES 'EL PROGRESO' — SISTEMA POS INTELIGENTE"
-                       style="-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold;" />
-                <Region HBox.hgrow="ALWAYS" />
-                <Label fx:id="lblContadorCatalogo" text="Catálogo: 0 productos | 20 categorías"
-                       style="-fx-text-fill: #bfdbfe; -fx-font-weight: bold;" />
-                <Label fx:id="lblEstadoBD" text="● Base de Datos SQL Conectada"
-                       style="-fx-text-fill: #86efac; -fx-font-weight: bold;" />
-            </children>
-        </HBox>
-    </top>
+                <!-- Barra superior de estado del punto de venta -->
+                <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="barra-superior">
+                    <children>
+                        <Label fx:id="lblNombreTiendaHeader" text="MINISÚPER 'EL PROGRESO' — POS"
+                               style="-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold;" />
+                        <Label fx:id="lblUsuarioActivo" text="👤 Sin sesión"
+                               style="-fx-text-fill: #e0f2fe; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: rgba(255,255,255,0.14); -fx-padding: 3 10 3 10; -fx-background-radius: 10;" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label fx:id="lblContadorCatalogo" text="Catálogo: 0 productos | 20 categorías"
+                               style="-fx-text-fill: #e0f2fe; -fx-font-weight: bold; -fx-font-size: 12px;" />
+                        <Label fx:id="lblEstadoBD" text="● Verificando BD..."
+                               style="-fx-text-fill: #86efac; -fx-font-weight: bold; -fx-font-size: 12px;" />
+                        <Button fx:id="btnCambiarPaletaRapido" styleClass="boton-header-util" text="🎨 Paleta" />
+                        <Button fx:id="btnCerrarSesion" styleClass="boton-header-util" text="🔒 Cambiar Cajero" visible="false" managed="false" />
+                        <Label fx:id="lblFechaHora" text="--/--/---- --:--:--"
+                               style="-fx-text-fill: #ffffff; -fx-font-weight: bold; -fx-font-size: 12px; -fx-background-color: rgba(0,0,0,0.24); -fx-padding: 3 10 3 10; -fx-background-radius: 4;" />
+                    </children>
+                </HBox>
 
-    <!-- MENÚ DE NAVEGACIÓN LATERAL -->
-    <left>
-        <VBox prefWidth="205.0" styleClass="menu-lateral">
-            <children>
-                <Label text="MÓDULOS DEL SISTEMA"
-                       style="-fx-text-fill: #94a3b8; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 4 8 6 8;" />
-                <Button fx:id="btnMenuInicio" maxWidth="Infinity" styleClass="boton-menu" text="🏠  Inicio / Tablero" />
-                <Button fx:id="btnMenuVentas" maxWidth="Infinity" styleClass="boton-menu" text="🛒  Punto de Venta (Caja)" />
-                <Button fx:id="btnMenuProductos" maxWidth="Infinity" styleClass="boton-menu" text="📦  Productos (Escáner)" />
-                <Button fx:id="btnMenuInventario" maxWidth="Infinity" styleClass="boton-menu" text="📋  Inventario y Alertas" />
-                <Button fx:id="btnMenuDevoluciones" maxWidth="Infinity" styleClass="boton-menu" text="↩  Devoluciones" />
-                <Button fx:id="btnMenuReportes" maxWidth="Infinity" styleClass="boton-menu" text="📊  JasperReports / PDF" />
-                <Button fx:id="btnMenuIA" maxWidth="Infinity" styleClass="boton-menu" text="🤖  Asistente IA" />
-                <Region VBox.vgrow="ALWAYS" />
-                <Label text="Java 21 · JavaFX · MVC&#10;JDBC SQL · JasperReports"
-                       style="-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-padding: 6;" wrapText="true" />
+                <!-- Cinta horizontal de módulos con teclas rápidas F1..F8 (oculta en login) -->
+                <HBox fx:id="cintaModulos" alignment="BOTTOM_LEFT" styleClass="cinta-modulos" visible="false" managed="false">
+                    <children>
+                        <Button fx:id="btnMenuVentas" styleClass="boton-menu" text="F1  🛒 Ventas" />
+                        <Button fx:id="btnMenuProductos" styleClass="boton-menu" text="F2  📦 Productos" />
+                        <Button fx:id="btnMenuInventario" styleClass="boton-menu" text="F3  📋 Inventario" />
+                        <Button fx:id="btnMenuDevoluciones" styleClass="boton-menu" text="F4  ↩ Devoluciones" />
+                        <Button fx:id="btnMenuReportes" styleClass="boton-menu" text="F5  📊 Reportes" />
+                        <Button fx:id="btnMenuIA" styleClass="boton-menu" text="F6  🤖 Asistente IA" />
+                        <Button fx:id="btnMenuInicio" styleClass="boton-menu" text="F7  💼 Corte / Tablero" />
+                        <Button fx:id="btnMenuAdmin" styleClass="boton-menu" text="F8  ⚙ Cajeros / Tema" />
+                    </children>
+                </HBox>
             </children>
         </VBox>
-    </left>
+    </top>
 
     <!-- CONTENIDO CENTRAL INTERCAMBIABLE -->
     <center>
@@ -68,163 +75,248 @@
             <children>
 
                 <!-- ====================================================================== -->
-                <!-- 1. PANEL DE INICIO / RESUMEN EJECUTIVO                                 -->
+                <!-- -1. ASISTENTE DE CONFIGURACIÓN INICIAL (SOLO PRIMERA VEZ)              -->
                 <!-- ====================================================================== -->
-                <VBox fx:id="paneInicio" spacing="18.0" style="-fx-padding: 24;">
+                <StackPane fx:id="paneSetupInicial" styleClass="fondo-login" style="-fx-padding: 20;" visible="false" managed="false">
                     <children>
-                        <VBox spacing="4.0">
+                        <VBox maxWidth="940.0" spacing="12.0" styleClass="tarjeta-login">
                             <children>
-                                <Label text="Panel de Control Operativo — Minisúper y Abarrotes 'El Progreso'"
-                                       style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #0f172a;" />
-                                <Label text="Gestione productos con lector de códigos de barras, inventario en tiempo real, ventas, devoluciones, reportes PDF e inteligencia artificial."
-                                       style="-fx-text-fill: #475569; -fx-font-size: 13px;" />
+                                <VBox spacing="2.0">
+                                    <children>
+                                        <Label text="ASISTENTE DE CONFIGURACIÓN INICIAL — PUNTO DE VENTA" styleClass="titulo-seccion" />
+                                        <Label text="Configure por única vez el nombre de su negocio, el Administrador y sus Cajeros. Estos datos quedarán guardados permanentemente."
+                                               styleClass="subtitulo-seccion" wrapText="true" />
+                                    </children>
+                                </VBox>
+
+                                <Separator />
+
+                                <HBox spacing="16.0" VBox.vgrow="ALWAYS">
+                                    <children>
+                                        <!-- Izquierda: Negocio + Administrador -->
+                                        <VBox prefWidth="415.0" spacing="10.0">
+                                            <children>
+                                                <VBox spacing="7.0" styleClass="caja-sub">
+                                                    <children>
+                                                        <Label text="1. Datos de tu Minisúper o Tienda" styleClass="texto-acento" style="-fx-font-size: 14px;" />
+                                                        <Label text="Nombre comercial del negocio:" style="-fx-font-weight: bold;" />
+                                                        <TextField fx:id="txtSetupNombreTienda" promptText="Ej. Minisúper Navarro / Abarrotes La Esquina" />
+                                                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                                            <children>
+                                                                <Label text="Fondo inicial de caja ($):" style="-fx-font-weight: bold;" />
+                                                                <TextField fx:id="txtSetupFondoInicial" text="500.00" prefWidth="110.0" />
+                                                            </children>
+                                                        </HBox>
+                                                    </children>
+                                                </VBox>
+
+                                                <VBox spacing="7.0" styleClass="caja-sub" VBox.vgrow="ALWAYS">
+                                                    <children>
+                                                        <Label text="2. Cuenta del Administrador (Acceso Total)" styleClass="texto-acento" style="-fx-font-size: 14px;" />
+                                                        <GridPane hgap="8.0" vgap="7.0">
+                                                            <children>
+                                                                <Label text="Nombre completo:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                                <TextField fx:id="txtSetupAdminNombre" promptText="Ej. Juan Navarro" prefWidth="240.0" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+
+                                                                <Label text="Usuario de acceso:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                                <TextField fx:id="txtSetupAdminUsuario" text="admin" promptText="Ej. admin" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+
+                                                                <Label text="Contraseña / PIN:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                                                                <PasswordField fx:id="txtSetupAdminClave" promptText="Cree una contraseña o PIN" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+
+                                                                <Label text="Confirmar clave:" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                                                                <PasswordField fx:id="txtSetupAdminConfirmar" promptText="Repita la contraseña" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+                                                            </children>
+                                                        </GridPane>
+                                                    </children>
+                                                </VBox>
+                                            </children>
+                                        </VBox>
+
+                                        <!-- Derecha: Cajeros iniciales -->
+                                        <VBox spacing="8.0" HBox.hgrow="ALWAYS" styleClass="caja-sub">
+                                            <children>
+                                                <Label text="3. Cajeros del Punto de Venta (Opcional agregar varios)" styleClass="texto-acento" style="-fx-font-size: 14px;" />
+                                                <GridPane hgap="8.0" vgap="6.0">
+                                                    <children>
+                                                        <Label text="Nombre del cajero:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                        <TextField fx:id="txtSetupCajeroNombre" promptText="Ej. María López" prefWidth="250.0" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+
+                                                        <Label text="Usuario:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                        <TextField fx:id="txtSetupCajeroUsuario" promptText="Ej. cajero1 o maria" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+
+                                                        <Label text="Contraseña / PIN:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                                                        <PasswordField fx:id="txtSetupCajeroClave" promptText="Contraseña o PIN del cajero" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                                                    </children>
+                                                </GridPane>
+
+                                                <VBox spacing="4.0">
+                                                    <children>
+                                                        <Label text="Incluye: Ventas, Productos/Precios, Inventario, Devoluciones, Corte, Reportes e IA."
+                                                               style="-fx-font-size: 11.5px; -fx-font-weight: bold;" wrapText="true" />
+                                                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                                                            <children>
+                                                                <Label text="Restringidos (opcional):" style="-fx-font-size: 11.5px;" />
+                                                                <CheckBox fx:id="chkSetupCajBajaProd" text="Dar de baja productos" />
+                                                                <CheckBox fx:id="chkSetupCajFondoCaja" text="Alterar fondo de caja" />
+                                                            </children>
+                                                        </HBox>
+                                                    </children>
+                                                </VBox>
+
+                                                <HBox spacing="8.0">
+                                                    <children>
+                                                        <Button fx:id="btnSetupAgregarCajero" styleClass="boton-primario" text="➕ Agregar Cajero a la Lista" />
+                                                        <Button fx:id="btnSetupQuitarCajero" styleClass="boton-peligro" text="Quitar Seleccionado" />
+                                                    </children>
+                                                </HBox>
+
+                                                <TableView fx:id="TsetupCajeros" prefHeight="165.0" VBox.vgrow="ALWAYS">
+                                                    <columns>
+                                                        <TableColumn fx:id="colScUsuario" text="Usuario" prefWidth="105.0" />
+                                                        <TableColumn fx:id="colScNombre" text="Nombre del Cajero" prefWidth="165.0" />
+                                                        <TableColumn fx:id="colScPermisos" text="Permisos" prefWidth="160.0" />
+                                                    </columns>
+                                                    <columnResizePolicy>
+                                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                                    </columnResizePolicy>
+                                                </TableView>
+                                            </children>
+                                        </VBox>
+                                    </children>
+                                </HBox>
+
+                                <Label fx:id="lblMensajeSetup"
+                                       text="Complete el nombre de la tienda, la contraseña del Administrador y agregue sus cajeros."
+                                       styleClass="texto-acento" wrapText="true" />
+
+                                <Button fx:id="btnSetupFinalizar" maxWidth="Infinity" styleClass="boton-cobrar-eleventa"
+                                        text="✔ GUARDAR CONFIGURACIÓN INICIAL Y ABRIR POS" />
                             </children>
                         </VBox>
-
-                        <!-- Tarjetas de Indicadores KPI -->
-                        <HBox spacing="16.0">
-                            <children>
-                                <VBox HBox.hgrow="ALWAYS" spacing="6.0" styleClass="tarjeta-kpi">
-                                    <children>
-                                        <Label text="CATÁLOGO DE PRODUCTOS" style="-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-weight: bold;" />
-                                        <Label fx:id="lblKpiProductos" text="0 Activos" style="-fx-text-fill: #1d4ed8; -fx-font-size: 24px; -fx-font-weight: bold;" />
-                                        <Label text="20 categorías · 40 subcategorías listas" style="-fx-text-fill: #475569; -fx-font-size: 12px;" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="6.0" styleClass="tarjeta-kpi">
-                                    <children>
-                                        <Label text="ALERTAS DE BAJO STOCK" style="-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-weight: bold;" />
-                                        <Label fx:id="lblKpiAlertasStock" text="0 Críticos" style="-fx-text-fill: #dc2626; -fx-font-size: 24px; -fx-font-weight: bold;" />
-                                        <Label text="Monitoreo automático de stock mínimo" style="-fx-text-fill: #475569; -fx-font-size: 12px;" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="6.0" styleClass="tarjeta-kpi">
-                                    <children>
-                                        <Label text="VENTAS DEL DÍA" style="-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-weight: bold;" />
-                                        <Label fx:id="lblKpiVentasHoy" text="\$0.00 MXN" style="-fx-text-fill: #059669; -fx-font-size: 24px; -fx-font-weight: bold;" />
-                                        <Label text="Cobros acumulados en la jornada actual" style="-fx-text-fill: #475569; -fx-font-size: 12px;" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="6.0" styleClass="tarjeta-kpi">
-                                    <children>
-                                        <Label text="INGRESOS NETOS ACUMULADOS" style="-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-weight: bold;" />
-                                        <Label fx:id="lblKpiIngresosNetos" text="\$0.00 MXN" style="-fx-text-fill: #0f172a; -fx-font-size: 24px; -fx-font-weight: bold;" />
-                                        <Label text="Ventas brutas menos devoluciones" style="-fx-text-fill: #475569; -fx-font-size: 12px;" />
-                                    </children>
-                                </VBox>
-                            </children>
-                        </HBox>
-
-                        <!-- Accesos Rápidos -->
-                        <Label text="Accesos Directos de Operación:" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #1e293b;" />
-                        <HBox spacing="16.0">
-                            <children>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="1. Alta Rápida con Lector de Barras" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Escanee códigos EAN-13 con su lector USB para autocompletar, asignar categoría, imagen, precio y existencias." wrapText="true" />
-                                        <Button fx:id="btnAccesoProductos" styleClass="boton-primario" text="Ir a Productos (Escáner) ➔" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="2. Caja Registradora POS" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Cobro ágil con lector de código de barras, cálculo de IVA 16%, descuentos, cambio, recomendación IA y ticket." wrapText="true" />
-                                        <Button fx:id="btnAccesoVentas" styleClass="boton-exito" text="Abrir Caja POS ➔" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="3. Control de Inventario" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Registre entradas de proveedor, salidas por merma, ajustes físicos, stock mínimo y revise alertas críticas." wrapText="true" />
-                                        <Button fx:id="btnAccesoInventario" styleClass="boton-primario" text="Gestionar Inventario ➔" />
-                                    </children>
-                                </VBox>
-                            </children>
-                        </HBox>
-                        <HBox spacing="16.0">
-                            <children>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="4. Devoluciones y Reembolsos" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Consulte tickets emitidos, aplique devolución parcial o total con reingreso automático al stock y comprobante." wrapText="true" />
-                                        <Button fx:id="btnAccesoDevoluciones" styleClass="boton-secundario" text="Módulo Devoluciones ➔" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="5. Los 13 Reportes JasperReports" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Vista previa integrada y exportación oficial a PDF con logotipo, parámetros de fecha y filtros por categoría." wrapText="true" />
-                                        <Button fx:id="btnAccesoReportes" styleClass="boton-primario" text="Centro de Reportes PDF ➔" />
-                                    </children>
-                                </VBox>
-                                <VBox HBox.hgrow="ALWAYS" spacing="10.0" styleClass="panel-caja">
-                                    <children>
-                                        <Label text="6. Inteligencia Artificial Híbrida" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
-                                        <Label text="Reabastecimiento sugerido, predicción de demanda, resumen ejecutivo y chat empresarial (Local + Gemini opcional)." wrapText="true" />
-                                        <Button fx:id="btnAccesoIA" styleClass="boton-exito" text="Abrir Asistente IA ➔" />
-                                    </children>
-                                </VBox>
-                            </children>
-                        </HBox>
                     </children>
-                </VBox>
+                </StackPane>
 
                 <!-- ====================================================================== -->
-                <!-- 2. PANEL DE PUNTO DE VENTA (CAJA POS CON ESCÁNER)                      -->
+                <!-- 0. MENÚ DE INICIO / APERTURA DE TURNO ESTILO ELEVENTA                  -->
                 <!-- ====================================================================== -->
-                <VBox fx:id="paneVentas" spacing="10.0" style="-fx-padding: 14;" visible="false" managed="false">
+                <StackPane fx:id="paneLogin" styleClass="fondo-login" style="-fx-padding: 30;" visible="false" managed="false">
                     <children>
-                        <!-- Barra de escáner rápido en caja -->
+                        <VBox maxWidth="470.0" spacing="14.0" styleClass="tarjeta-login">
+                            <children>
+                                <VBox spacing="2.0">
+                                    <children>
+                                        <Label text="INICIO DE TURNO POS" styleClass="titulo-seccion" />
+                                        <Label fx:id="lblNombreTiendaLogin" text="Minisúper y Abarrotes 'El Progreso'" styleClass="subtitulo-seccion" />
+                                    </children>
+                                </VBox>
+
+                                <Separator />
+
+                                <VBox spacing="5.0">
+                                    <children>
+                                        <Label text="Seleccionar Cajero / Administrador:" style="-fx-font-weight: bold;" />
+                                        <ComboBox fx:id="CusuarioLogin" maxWidth="Infinity" />
+                                    </children>
+                                </VBox>
+
+                                <VBox spacing="5.0">
+                                    <children>
+                                        <Label text="Usuario:" style="-fx-font-weight: bold;" />
+                                        <TextField fx:id="txtUsuarioLogin" promptText="Ingrese su usuario" />
+                                    </children>
+                                </VBox>
+
+                                <VBox spacing="5.0">
+                                    <children>
+                                        <Label text="Contraseña / PIN de acceso:" style="-fx-font-weight: bold;" />
+                                        <PasswordField fx:id="txtClaveLogin" promptText="Ingrese su contraseña o PIN y presione Enter..." />
+                                    </children>
+                                </VBox>
+
+                                <Label fx:id="lblMensajeLogin" text="Seleccione su usuario e ingrese su contraseña para iniciar caja."
+                                       styleClass="texto-acento" wrapText="true" />
+
+                                <Button fx:id="btnIniciarSesion" maxWidth="Infinity" styleClass="boton-cobrar-eleventa"
+                                        text="✔ ENTRAR AL SISTEMA POS (ENTER)" />
+
+                                <VBox spacing="3.0" styleClass="caja-sub">
+                                    <children>
+                                        <Label fx:id="lblHintLogin"
+                                               text="El Administrador puede agregar más cajeros o ajustar permisos desde F8 · Cajeros / Tema."
+                                               style="-fx-font-size: 11.5px;" wrapText="true" />
+                                    </children>
+                                </VBox>
+                            </children>
+                        </VBox>
+                    </children>
+                </StackPane>
+
+                <!-- ====================================================================== -->
+                <!-- 1. PANEL DE PUNTO DE VENTA (CAJA POS ESTILO ELEVENTA)                  -->
+                <!-- ====================================================================== -->
+                <VBox fx:id="paneVentas" spacing="10.0" style="-fx-padding: 12;" visible="false" managed="false">
+                    <children>
+                        <!-- Barra superior de captura rápida estilo eleventa -->
                         <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="caja-escaner">
                             <children>
-                                <Label text="🔫 Lector Código Barras:" style="-fx-font-weight: bold; -fx-text-fill: #1e3a8a;" />
-                                <TextField fx:id="txtEscanerVenta" prefWidth="260.0" styleClass="campo-escaner"
-                                           promptText="Escanee EAN-13 o código y presione Enter..." />
-                                <Label text="Cant:" style="-fx-font-weight: bold;" />
-                                <TextField fx:id="txtCantidadVenta" prefWidth="55.0" text="1" />
-                                <Button fx:id="btnEscanearAgregarVenta" styleClass="boton-primario" text="Agregar (Enter)" />
+                                <Label text="Código del Producto:" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                <TextField fx:id="txtEscanerVenta" prefWidth="290.0" styleClass="campo-escaner"
+                                           promptText="Escanee código de barras o escriba código y Enter..." />
+                                <Label text="Cant:" styleClass="texto-acento" />
+                                <TextField fx:id="txtCantidadVenta" prefWidth="58.0" text="1" style="-fx-font-weight: bold; -fx-alignment: CENTER;" />
+                                <Button fx:id="btnEscanearAgregarVenta" styleClass="boton-primario" text="ENTER · Agregar" />
                                 <Separator orientation="VERTICAL" />
-                                <ComboBox fx:id="CfiltroCatVenta" prefWidth="175.0" />
-                                <TextField fx:id="txtBuscarProdVenta" prefWidth="155.0" promptText="Buscar nombre..." />
-                                <Button fx:id="btnBuscarProdVenta" styleClass="boton-secundario" text="Filtrar" />
+                                <Button fx:id="btnF10BuscarVenta" styleClass="boton-atajo" text="F10 · Buscar Artículo" />
+                                <Button fx:id="btnF9DescuentoVenta" styleClass="boton-atajo" text="F9 · Descuento %" />
+                                <Region HBox.hgrow="ALWAYS" />
+                                <Label fx:id="lblArticulosCarrito" text="0 artículo(s) en ticket" styleClass="badge-articulos" />
                             </children>
                         </HBox>
 
                         <HBox spacing="12.0" VBox.vgrow="ALWAYS">
                             <children>
-                                <!-- Izquierda: Catálogo disponible + Vista previa e IA -->
-                                <VBox spacing="8.0" HBox.hgrow="ALWAYS">
+                                <!-- IZQUIERDA (Principal): TICKET DE VENTA EN CURSO estilo eleventa -->
+                                <VBox spacing="8.0" HBox.hgrow="ALWAYS" styleClass="panel-caja">
                                     <children>
-                                        <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                        <HBox alignment="CENTER_LEFT" spacing="8.0">
                                             <children>
-                                                <Label text="Productos Disponibles (Doble clic o botón para enviar al carrito):" style="-fx-font-weight: bold;" />
+                                                <Label text="TICKET DE VENTA EN CURSO" styleClass="texto-acento" style="-fx-font-size: 14px;" />
                                                 <Region HBox.hgrow="ALWAYS" />
-                                                <Button fx:id="btnAgregarSeleccionadoVenta" styleClass="boton-exito" text="➕ Añadir Seleccionado al Carrito" />
+                                                <Button fx:id="btnMasCantCarrito" styleClass="boton-secundario" text="+1 Cant." />
+                                                <Button fx:id="btnMenosCantCarrito" styleClass="boton-secundario" text="-1 Cant." />
+                                                <Button fx:id="btnQuitarCarrito" styleClass="boton-peligro" text="DEL · Quitar" />
+                                                <Button fx:id="btnVaciarCarrito" styleClass="boton-secundario" text="Cancelar Ticket" />
                                             </children>
                                         </HBox>
-                                        <TableView fx:id="TcatalogoVenta" VBox.vgrow="ALWAYS">
+
+                                        <TableView fx:id="Tcarrito" VBox.vgrow="ALWAYS">
                                             <columns>
-                                                <TableColumn fx:id="colVtaCod" text="Código" prefWidth="85.0" />
-                                                <TableColumn fx:id="colVtaBarras" text="Código Barras" prefWidth="115.0" />
-                                                <TableColumn fx:id="colVtaNombre" text="Producto" prefWidth="210.0" />
-                                                <TableColumn fx:id="colVtaPrecio" text="Precio ($)" prefWidth="80.0" />
-                                                <TableColumn fx:id="colVtaStock" text="Stock" prefWidth="65.0" />
+                                                <TableColumn fx:id="colCarCodigo" text="Código" prefWidth="95.0" />
+                                                <TableColumn fx:id="colCarProducto" text="Descripción del Artículo" prefWidth="280.0" />
+                                                <TableColumn fx:id="colCarCant" text="Cant." prefWidth="65.0" />
+                                                <TableColumn fx:id="colCarPrecio" text="P. Unitario ($)" prefWidth="105.0" />
+                                                <TableColumn fx:id="colCarImporte" text="Importe ($)" prefWidth="110.0" />
                                             </columns>
                                             <columnResizePolicy>
                                                 <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
                                             </columnResizePolicy>
                                         </TableView>
 
-                                        <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="panel-caja">
+                                        <!-- Ficha visual del producto + Sugerencia IA compacta -->
+                                        <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="caja-sub">
                                             <children>
-                                                <ImageView fx:id="imgPreviewVenta" fitHeight="68.0" fitWidth="68.0" preserveRatio="true" />
+                                                <ImageView fx:id="imgPreviewVenta" fitHeight="56.0" fitWidth="56.0" preserveRatio="true" />
                                                 <VBox spacing="4.0" HBox.hgrow="ALWAYS">
                                                     <children>
-                                                        <Label fx:id="lblDetalleProdVenta" text="Seleccione o escanee un producto para ver su ficha e imagen." style="-fx-font-weight: bold;" wrapText="true" />
+                                                        <Label fx:id="lblDetalleProdVenta"
+                                                               text="Listo para cobrar: escanee un código de barras o elija del catálogo rápido."
+                                                               style="-fx-font-weight: bold;" wrapText="true" />
                                                         <HBox styleClass="banner-ia">
                                                             <children>
-                                                                <Label fx:id="lblSugerenciaIAVenta" text="🤖 IA Sugerencia: Lista para analizar su carrito de compra." style="-fx-text-fill: #065f46; -fx-font-weight: bold;" wrapText="true" />
+                                                                <Label fx:id="lblSugerenciaIAVenta"
+                                                                       text="🤖 IA Sugerencia: Lista para analizar su ticket actual."
+                                                                       style="-fx-text-fill: #065f46; -fx-font-weight: bold; -fx-font-size: 12px;" wrapText="true" />
                                                             </children>
                                                         </HBox>
                                                     </children>
@@ -234,71 +326,105 @@
                                     </children>
                                 </VBox>
 
-                                <!-- Derecha: Carrito, Totales, Cobro y Ticket -->
-                                <VBox prefWidth="455.0" spacing="8.0" styleClass="panel-caja">
+                                <!-- DERECHA: CATÁLOGO RÁPIDO / ÚLTIMO TICKET + PANEL DE COBRO ELEVENTA -->
+                                <VBox prefWidth="500.0" minWidth="440.0" spacing="10.0">
                                     <children>
-                                        <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                        <TabPane fx:id="tabPaneDerechaVenta" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS" styleClass="panel-caja" style="-fx-padding: 4;">
+                                            <tabs>
+                                                <Tab fx:id="tabCatalogoVenta" text="🔍 Catálogo Rápido (F10)">
+                                                    <content>
+                                                        <VBox spacing="7.0" style="-fx-padding: 8 4 4 4;">
+                                                            <children>
+                                                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                                                    <children>
+                                                                        <ComboBox fx:id="CfiltroCatVenta" prefWidth="150.0" />
+                                                                        <TextField fx:id="txtBuscarProdVenta" HBox.hgrow="ALWAYS" promptText="Buscar nombre, código o EAN..." />
+                                                                        <Button fx:id="btnBuscarProdVenta" styleClass="boton-secundario" text="Filtrar" />
+                                                                        <Button fx:id="btnAgregarSeleccionadoVenta" styleClass="boton-exito" text="+ Agregar" />
+                                                                    </children>
+                                                                </HBox>
+                                                                <TableView fx:id="TcatalogoVenta" VBox.vgrow="ALWAYS">
+                                                                    <columns>
+                                                                        <TableColumn fx:id="colVtaCod" text="Código" prefWidth="78.0" />
+                                                                        <TableColumn fx:id="colVtaBarras" text="Barras" prefWidth="105.0" />
+                                                                        <TableColumn fx:id="colVtaNombre" text="Producto" prefWidth="175.0" />
+                                                                        <TableColumn fx:id="colVtaPrecio" text="Precio" prefWidth="68.0" />
+                                                                        <TableColumn fx:id="colVtaStock" text="Stock" prefWidth="52.0" />
+                                                                    </columns>
+                                                                    <columnResizePolicy>
+                                                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                                                    </columnResizePolicy>
+                                                                </TableView>
+                                                            </children>
+                                                        </VBox>
+                                                    </content>
+                                                </Tab>
+                                                <Tab fx:id="tabTicketVenta" text="🧾 Último Ticket Emitido">
+                                                    <content>
+                                                        <VBox spacing="6.0" style="-fx-padding: 8 4 4 4;">
+                                                            <children>
+                                                                <Label text="Vista previa del último comprobante de venta generado:" style="-fx-font-weight: bold;" />
+                                                                <TextArea fx:id="txtTicketVenta" editable="false" styleClass="consola-ticket" VBox.vgrow="ALWAYS" />
+                                                            </children>
+                                                        </VBox>
+                                                    </content>
+                                                </Tab>
+                                            </tabs>
+                                        </TabPane>
+
+                                        <!-- Panel de Cobro estilo eleventa -->
+                                        <VBox spacing="8.0" styleClass="panel-caja">
                                             <children>
-                                                <Label text="Carrito de Compra Actual" style="-fx-font-size: 14px; -fx-font-weight: bold;" />
-                                                <Region HBox.hgrow="ALWAYS" />
-                                                <Button fx:id="btnMasCantCarrito" styleClass="boton-secundario" text="+1" />
-                                                <Button fx:id="btnMenosCantCarrito" styleClass="boton-secundario" text="-1" />
-                                                <Button fx:id="btnQuitarCarrito" styleClass="boton-peligro" text="Quitar" />
-                                                <Button fx:id="btnVaciarCarrito" styleClass="boton-secundario" text="Vaciar" />
-                                            </children>
-                                        </HBox>
-
-                                        <TableView fx:id="Tcarrito" prefHeight="185.0">
-                                            <columns>
-                                                <TableColumn fx:id="colCarCodigo" text="Código" prefWidth="75.0" />
-                                                <TableColumn fx:id="colCarProducto" text="Artículo" prefWidth="155.0" />
-                                                <TableColumn fx:id="colCarCant" text="Cant." prefWidth="48.0" />
-                                                <TableColumn fx:id="colCarPrecio" text="P.Unit" prefWidth="65.0" />
-                                                <TableColumn fx:id="colCarImporte" text="Importe" prefWidth="75.0" />
-                                            </columns>
-                                            <columnResizePolicy>
-                                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
-                                            </columnResizePolicy>
-                                        </TableView>
-
-                                        <GridPane hgap="8.0" vgap="6.0">
-                                            <children>
-                                                <Label text="Cliente:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
-                                                <TextField fx:id="txtClienteVenta" text="Público en General" GridPane.columnIndex="1" GridPane.rowIndex="0" />
-                                                <Label text="Pago:" GridPane.columnIndex="2" GridPane.rowIndex="0" />
-                                                <ComboBox fx:id="CmetodoPago" prefWidth="125.0" GridPane.columnIndex="3" GridPane.rowIndex="0" />
-
-                                                <Label text="Desc. (%):" GridPane.columnIndex="0" GridPane.rowIndex="1" />
-                                                <TextField fx:id="txtDescuentoPct" text="0" prefWidth="70.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
-                                                <Label text="Recibido ($):" GridPane.columnIndex="2" GridPane.rowIndex="1" />
-                                                <TextField fx:id="txtPagoRecibido" promptText="Monto efectivo" GridPane.columnIndex="3" GridPane.rowIndex="1" />
-                                            </children>
-                                        </GridPane>
-
-                                        <HBox alignment="CENTER_LEFT" spacing="14.0" style="-fx-background-color: #f8fafc; -fx-padding: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 6;">
-                                            <children>
-                                                <VBox spacing="2.0">
+                                                <HBox alignment="CENTER_LEFT" spacing="14.0" styleClass="display-total-eleventa">
                                                     <children>
-                                                        <Label fx:id="lblSubtotalVenta" text="Subtotal: $0.00" />
-                                                        <Label fx:id="lblDescuentoVenta" text="Descuento: -$0.00" style="-fx-text-fill: #d97706;" />
-                                                        <Label fx:id="lblImpuestosVenta" text="IVA (16%): $0.00" />
+                                                        <VBox spacing="2.0">
+                                                            <children>
+                                                                <Label fx:id="lblSubtotalVenta" text="Subtotal: $0.00" style="-fx-text-fill: #cbd5e1; -fx-font-size: 12px;" />
+                                                                <Label fx:id="lblDescuentoVenta" text="Descuento: -$0.00" style="-fx-text-fill: #fbbf24; -fx-font-size: 12px;" />
+                                                                <Label fx:id="lblImpuestosVenta" text="IVA (16%): $0.00" style="-fx-text-fill: #cbd5e1; -fx-font-size: 12px;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <Region HBox.hgrow="ALWAYS" />
+                                                        <VBox alignment="CENTER_RIGHT" spacing="2.0">
+                                                            <children>
+                                                                <Label fx:id="lblTotalVenta" text="TOTAL: $0.00"
+                                                                       style="-fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: #4ade80;" />
+                                                                <Label fx:id="lblCambioVenta" text="Cambio: $0.00"
+                                                                       style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #38bdf8;" />
+                                                            </children>
+                                                        </VBox>
                                                     </children>
-                                                </VBox>
-                                                <Region HBox.hgrow="ALWAYS" />
-                                                <VBox alignment="CENTER_RIGHT" spacing="2.0">
+                                                </HBox>
+
+                                                <GridPane hgap="8.0" vgap="6.0">
                                                     <children>
-                                                        <Label fx:id="lblTotalVenta" text="TOTAL: $0.00" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #059669;" />
-                                                        <Label fx:id="lblCambioVenta" text="Cambio: $0.00" style="-fx-font-weight: bold; -fx-text-fill: #1d4ed8;" />
+                                                        <Label text="Cliente:" style="-fx-font-weight: bold;" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                        <TextField fx:id="txtClienteVenta" text="Público en General" prefWidth="150.0" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                                                        <Label text="Forma Pago:" style="-fx-font-weight: bold;" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+                                                        <ComboBox fx:id="CmetodoPago" prefWidth="140.0" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+
+                                                        <Label text="Desc. (%):" style="-fx-font-weight: bold;" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                        <TextField fx:id="txtDescuentoPct" text="0" prefWidth="70.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                                        <Label text="Pagó con ($):" style="-fx-font-weight: bold;" GridPane.columnIndex="2" GridPane.rowIndex="1" />
+                                                        <TextField fx:id="txtPagoRecibido" promptText="F11 · Efectivo" style="-fx-font-weight: bold;" GridPane.columnIndex="3" GridPane.rowIndex="1" />
                                                     </children>
-                                                </VBox>
+                                                </GridPane>
+
+                                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                                    <children>
+                                                        <Label text="Pago rápido:" style="-fx-font-size: 11.5px; -fx-font-weight: bold;" />
+                                                        <Button fx:id="btnPagoExacto" styleClass="boton-billete" text="Exacto" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                                                        <Button fx:id="btnPago50" styleClass="boton-billete" text="\$50" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                                                        <Button fx:id="btnPago100" styleClass="boton-billete" text="\$100" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                                                        <Button fx:id="btnPago200" styleClass="boton-billete" text="\$200" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                                                        <Button fx:id="btnPago500" styleClass="boton-billete" text="\$500" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                                                    </children>
+                                                </HBox>
+
+                                                <Button fx:id="btnCobrarVenta" maxWidth="Infinity" styleClass="boton-cobrar-eleventa"
+                                                        text="✔ F12 — COBRAR VENTA Y EMITIR TICKET" />
                                             </children>
-                                        </HBox>
-
-                                        <Button fx:id="btnCobrarVenta" maxWidth="Infinity" styleClass="boton-exito"
-                                                style="-fx-font-size: 14px;" text="✔ COBRAR VENTA Y EMITIR TICKET" />
-
-                                        <Label text="Ticket Oficial de Compra:" style="-fx-font-weight: bold;" />
-                                        <TextArea fx:id="txtTicketVenta" editable="false" styleClass="consola-ticket" VBox.vgrow="ALWAYS" prefHeight="145.0" />
+                                        </VBox>
                                     </children>
                                 </VBox>
                             </children>
@@ -307,24 +433,21 @@
                 </VBox>
 
                 <!-- ====================================================================== -->
-                <!-- 3. PANEL DE GESTIÓN DE PRODUCTOS (ESCÁNER) + CATEGORÍAS/SUBCATEGORÍAS  -->
+                <!-- 2. PANEL DE GESTIÓN DE PRODUCTOS (ESCÁNER) + CATEGORÍAS/SUBCATEGORÍAS  -->
                 <!-- ====================================================================== -->
                 <VBox fx:id="paneProductos" spacing="8.0" style="-fx-padding: 12;" visible="false" managed="false">
                     <children>
                         <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
                             <tabs>
-                                <!-- Pestaña 3.1: Productos con Lector de Código de Barras -->
                                 <Tab text="📦 Registro y Administración de Productos (Lector de Código de Barras)">
                                     <content>
                                         <HBox spacing="12.0" style="-fx-padding: 10 0 0 0;">
                                             <children>
-                                                <!-- Formulario de captura con escáner -->
                                                 <VBox prefWidth="375.0" spacing="7.0" styleClass="panel-caja">
                                                     <children>
                                                         <VBox spacing="5.0" styleClass="caja-escaner">
                                                             <children>
-                                                                <Label text="🔫 Lector de Código de Barras (USB / Manual + Enter):"
-                                                                       style="-fx-font-weight: bold; -fx-text-fill: #1e3a8a;" />
+                                                                <Label text="🔫 Lector de Código de Barras (USB / Manual + Enter):" styleClass="texto-acento" />
                                                                 <HBox spacing="6.0">
                                                                     <children>
                                                                         <TextField fx:id="txtCodigoBarrasProd" HBox.hgrow="ALWAYS" styleClass="campo-escaner"
@@ -333,7 +456,7 @@
                                                                     </children>
                                                                 </HBox>
                                                                 <Label fx:id="lblEstadoEscaner" text="Listo: pase el código de barras por el lector."
-                                                                       style="-fx-font-size: 11px; -fx-text-fill: #1d4ed8; -fx-font-weight: bold;" wrapText="true" />
+                                                                       styleClass="texto-acento" style="-fx-font-size: 11px;" wrapText="true" />
                                                             </children>
                                                         </VBox>
 
@@ -388,13 +511,12 @@
                                                             </children>
                                                         </GridPane>
 
-                                                        <!-- Imagen del producto -->
-                                                        <HBox alignment="CENTER_LEFT" spacing="10.0" style="-fx-background-color: #f8fafc; -fx-padding: 6; -fx-border-color: #e2e8f0; -fx-border-radius: 6;">
+                                                        <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="caja-sub">
                                                             <children>
                                                                 <ImageView fx:id="imgProductoForm" fitHeight="76.0" fitWidth="76.0" preserveRatio="true" />
                                                                 <VBox spacing="5.0" HBox.hgrow="ALWAYS">
                                                                     <children>
-                                                                        <Label fx:id="lblRutaImagenProd" text="Imagen automática lista" style="-fx-font-size: 11px; -fx-text-fill: #475569;" wrapText="true" />
+                                                                        <Label fx:id="lblRutaImagenProd" text="Imagen automática lista" style="-fx-font-size: 11px;" wrapText="true" />
                                                                         <Button fx:id="btnElegirImagen" styleClass="boton-secundario" text="📷 Seleccionar Imagen..." />
                                                                     </children>
                                                                 </VBox>
@@ -416,7 +538,6 @@
                                                     </children>
                                                 </VBox>
 
-                                                <!-- Tabla del catálogo de productos -->
                                                 <VBox spacing="8.0" HBox.hgrow="ALWAYS">
                                                     <children>
                                                         <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="panel-caja">
@@ -454,12 +575,10 @@
                                     </content>
                                 </Tab>
 
-                                <!-- Pestaña 3.2: Administración de Categorías y Subcategorías -->
                                 <Tab text="🗂 Administración de Categorías (20) y Subcategorías (40)">
                                     <content>
                                         <HBox spacing="14.0" style="-fx-padding: 10 0 0 0;">
                                             <children>
-                                                <!-- Categorías -->
                                                 <VBox spacing="8.0" HBox.hgrow="ALWAYS" styleClass="panel-caja">
                                                     <children>
                                                         <Label text="Categorías Comerciales" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
@@ -499,7 +618,6 @@
                                                     </children>
                                                 </VBox>
 
-                                                <!-- Subcategorías -->
                                                 <VBox spacing="8.0" HBox.hgrow="ALWAYS" styleClass="panel-caja">
                                                     <children>
                                                         <Label text="Subcategorías (Mínimo 2 por Categoría)" style="-fx-font-size: 15px; -fx-font-weight: bold;" />
@@ -548,7 +666,7 @@
                 </VBox>
 
                 <!-- ====================================================================== -->
-                <!-- 4. PANEL DE GESTIÓN DE INVENTARIO Y ALERTAS DE STOCK                   -->
+                <!-- 3. PANEL DE GESTIÓN DE INVENTARIO Y ALERTAS DE STOCK                   -->
                 <!-- ====================================================================== -->
                 <VBox fx:id="paneInventario" spacing="10.0" style="-fx-padding: 14;" visible="false" managed="false">
                     <children>
@@ -560,7 +678,7 @@
                                         <TextField fx:id="txtCodigoInventario" prefWidth="160.0" styleClass="campo-escaner" promptText="Escanee o seleccione" />
                                         <Button fx:id="btnBuscarProdInventario" styleClass="boton-secundario" text="Localizar" />
                                         <Label fx:id="lblInfoProdInventario" text="Seleccione un artículo en la tabla o escanee su código."
-                                               style="-fx-font-weight: bold; -fx-text-fill: #1d4ed8;" />
+                                               styleClass="texto-acento" />
                                     </children>
                                 </HBox>
                                 <HBox alignment="CENTER_LEFT" spacing="10.0">
@@ -602,7 +720,7 @@
                             </columnResizePolicy>
                         </TableView>
 
-                        <Label text="Bitácora Histórica de Entradas, Salidas y Ajustes en Base de Datos SQL:" style="-fx-font-weight: bold;" />
+                        <Label text="Bitácora Histórica de Entradas, Salidas y Ajustes en Base de Datos:" style="-fx-font-weight: bold;" />
                         <TableView fx:id="Tmovimientos" VBox.vgrow="ALWAYS">
                             <columns>
                                 <TableColumn fx:id="colMovId" text="ID Mov." prefWidth="110.0" />
@@ -623,7 +741,7 @@
                 </VBox>
 
                 <!-- ====================================================================== -->
-                <!-- 5. PANEL DE GESTIÓN DE DEVOLUCIONES (TOTALES Y PARCIALES)              -->
+                <!-- 4. PANEL DE GESTIÓN DE DEVOLUCIONES (TOTALES Y PARCIALES)              -->
                 <!-- ====================================================================== -->
                 <VBox fx:id="paneDevoluciones" spacing="10.0" style="-fx-padding: 14;" visible="false" managed="false">
                     <children>
@@ -704,7 +822,7 @@
                 </VBox>
 
                 <!-- ====================================================================== -->
-                <!-- 6. PANEL DE REPORTES JASPERREPORTS (.JRXML) Y EXPORTACIÓN PDF          -->
+                <!-- 5. PANEL DE REPORTES JASPERREPORTS (.JRXML) Y EXPORTACIÓN PDF          -->
                 <!-- ====================================================================== -->
                 <VBox fx:id="paneReportes" spacing="10.0" style="-fx-padding: 14;" visible="false" managed="false">
                     <children>
@@ -757,7 +875,7 @@
                 </VBox>
 
                 <!-- ====================================================================== -->
-                <!-- 7. PANEL DE INTELIGENCIA ARTIFICIAL HÍBRIDA                            -->
+                <!-- 6. PANEL DE INTELIGENCIA ARTIFICIAL HÍBRIDA                            -->
                 <!-- ====================================================================== -->
                 <VBox fx:id="paneIA" spacing="10.0" style="-fx-padding: 14;" visible="false" managed="false">
                     <children>
@@ -774,7 +892,7 @@
                                 </HBox>
                                 <HBox alignment="CENTER_LEFT" spacing="10.0">
                                     <children>
-                                        <Label text="API Key Google Gemini (Opcional):" style="-fx-text-fill: #475569;" />
+                                        <Label text="API Key Google Gemini (Opcional):" />
                                         <PasswordField fx:id="txtApiKeyGemini" HBox.hgrow="ALWAYS"
                                                        promptText="Opcional: ingrese su API Key de Gemini para modo nube; si se deja vacío opera 100% con el Motor IA Local." />
                                     </children>
@@ -796,7 +914,359 @@
                     </children>
                 </VBox>
 
+                <!-- ====================================================================== -->
+                <!-- 7. PANEL REORGANIZADO: CORTE DE CAJA Y TABLERO OPERATIVO (F7)          -->
+                <!-- ====================================================================== -->
+                <VBox fx:id="paneInicio" spacing="12.0" style="-fx-padding: 14;" visible="false" managed="false">
+                    <children>
+                        <!-- Encabezado y controles del Corte -->
+                        <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="panel-caja">
+                            <children>
+                                <VBox spacing="2.0">
+                                    <children>
+                                        <Label text="Corte de Caja y Tablero Operativo" styleClass="titulo-seccion" />
+                                        <Label fx:id="lblCorteCajeroTurno" text="Cajero en turno: —" styleClass="subtitulo-seccion" />
+                                    </children>
+                                </VBox>
+                                <Region HBox.hgrow="ALWAYS" />
+                                <Label text="Fondo Inicial ($):" style="-fx-font-weight: bold;" />
+                                <TextField fx:id="txtFondoCajaInicial" prefWidth="95.0" text="500.00" style="-fx-font-weight: bold;" />
+                                <Button fx:id="btnActualizarCorte" styleClass="boton-secundario" text="🔄 Actualizar" />
+                                <Button fx:id="btnGenerarCorteTurno" styleClass="boton-primario" text="🧾 Generar Corte del Día" />
+                            </children>
+                        </HBox>
+
+                        <!-- 4 KPIs Principales -->
+                        <HBox spacing="12.0">
+                            <children>
+                                <VBox HBox.hgrow="ALWAYS" spacing="4.0" styleClass="tarjeta-kpi">
+                                    <children>
+                                        <Label text="CATÁLOGO ACTIVO" style="-fx-font-size: 11px; -fx-font-weight: bold;" />
+                                        <Label fx:id="lblKpiProductos" text="0 Activos" styleClass="texto-acento" style="-fx-font-size: 21px;" />
+                                    </children>
+                                </VBox>
+                                <VBox HBox.hgrow="ALWAYS" spacing="4.0" styleClass="tarjeta-kpi">
+                                    <children>
+                                        <Label text="ALERTAS BAJO STOCK" style="-fx-font-size: 11px; -fx-font-weight: bold;" />
+                                        <Label fx:id="lblKpiAlertasStock" text="0 Críticos" style="-fx-text-fill: #dc2626; -fx-font-size: 21px; -fx-font-weight: bold;" />
+                                    </children>
+                                </VBox>
+                                <VBox HBox.hgrow="ALWAYS" spacing="4.0" styleClass="tarjeta-kpi">
+                                    <children>
+                                        <Label text="VENTAS DE HOY" style="-fx-font-size: 11px; -fx-font-weight: bold;" />
+                                        <Label fx:id="lblKpiVentasHoy" text="\$0.00 MXN" style="-fx-text-fill: #16a34a; -fx-font-size: 21px; -fx-font-weight: bold;" />
+                                    </children>
+                                </VBox>
+                                <VBox HBox.hgrow="ALWAYS" spacing="4.0" styleClass="tarjeta-kpi">
+                                    <children>
+                                        <Label text="INGRESOS NETOS ACUMULADOS" style="-fx-font-size: 11px; -fx-font-weight: bold;" />
+                                        <Label fx:id="lblKpiIngresosNetos" text="\$0.00 MXN" style="-fx-font-size: 21px; -fx-font-weight: bold;" />
+                                    </children>
+                                </VBox>
+                            </children>
+                        </HBox>
+
+                        <!-- Cuerpo reorganizado en 2 columnas -->
+                        <HBox spacing="12.0" VBox.vgrow="ALWAYS">
+                            <children>
+                                <!-- Columna Izquierda: Desglose Corte + Ventas de Hoy -->
+                                <VBox spacing="10.0" HBox.hgrow="ALWAYS">
+                                    <children>
+                                        <VBox spacing="8.0" styleClass="panel-caja">
+                                            <children>
+                                                <Label text="Balance de Caja (Jornada de Hoy)" styleClass="texto-acento" style="-fx-font-size: 14px;" />
+                                                <HBox spacing="10.0">
+                                                    <children>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Tickets Hoy" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteTicketsHoy" text="0" style="-fx-font-size: 17px; -fx-font-weight: bold;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Fondo Inicial" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteFondoCaja" text="\$500.00" style="-fx-font-size: 17px; -fx-font-weight: bold;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Ventas Efectivo" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteEfectivo" text="\$0.00" style="-fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #16a34a;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Ventas Tarjeta" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteTarjeta" text="\$0.00" style="-fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #2563eb;" />
+                                                            </children>
+                                                        </VBox>
+                                                    </children>
+                                                </HBox>
+                                                <HBox spacing="10.0">
+                                                    <children>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Transferencias" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteTransferencia" text="\$0.00" style="-fx-font-size: 17px; -fx-font-weight: bold;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Devoluciones Hoy" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteDevoluciones" text="-\$0.00" style="-fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #dc2626;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Efectivo Esperado Caja" style="-fx-font-size: 11px;" />
+                                                                <Label fx:id="lblCorteEfectivoCaja" text="\$500.00" style="-fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #0ea5e9;" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="2.0" styleClass="display-total-eleventa" style="-fx-padding: 8;">
+                                                            <children>
+                                                                <Label text="Neto del Día" style="-fx-font-size: 11px; -fx-text-fill: #94a3b8; -fx-font-weight: bold;" />
+                                                                <Label fx:id="lblCorteNetoCaja" text="\$0.00" style="-fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #4ade80;" />
+                                                            </children>
+                                                        </VBox>
+                                                    </children>
+                                                </HBox>
+                                            </children>
+                                        </VBox>
+
+                                        <VBox spacing="6.0" styleClass="panel-caja" VBox.vgrow="ALWAYS">
+                                            <children>
+                                                <Label text="Tickets Cobrados en la Jornada de Hoy" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                                <TableView fx:id="TventasCorte" VBox.vgrow="ALWAYS">
+                                                    <columns>
+                                                        <TableColumn fx:id="colVcFolio" text="Folio" prefWidth="115.0" />
+                                                        <TableColumn fx:id="colVcHora" text="Hora" prefWidth="75.0" />
+                                                        <TableColumn fx:id="colVcCajero" text="Cajero" prefWidth="125.0" />
+                                                        <TableColumn fx:id="colVcCliente" text="Cliente" prefWidth="135.0" />
+                                                        <TableColumn fx:id="colVcPago" text="Pago" prefWidth="90.0" />
+                                                        <TableColumn fx:id="colVcTotal" text="Total ($)" prefWidth="85.0" />
+                                                        <TableColumn fx:id="colVcEstado" text="Estado" prefWidth="95.0" />
+                                                    </columns>
+                                                    <columnResizePolicy>
+                                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                                    </columnResizePolicy>
+                                                </TableView>
+                                            </children>
+                                        </VBox>
+                                    </children>
+                                </VBox>
+
+                                <!-- Columna Derecha: Comprobante de Corte + Accesos Directos Compactos -->
+                                <VBox prefWidth="430.0" minWidth="380.0" spacing="10.0">
+                                    <children>
+                                        <VBox spacing="6.0" styleClass="panel-caja" VBox.vgrow="ALWAYS">
+                                            <children>
+                                                <Label text="Resumen Imprimible de Corte de Caja" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                                <TextArea fx:id="txtResumenCorte" editable="false" styleClass="consola-ticket" VBox.vgrow="ALWAYS" />
+                                            </children>
+                                        </VBox>
+
+                                        <VBox spacing="8.0" styleClass="panel-caja">
+                                            <children>
+                                                <Label text="Accesos Directos del Sistema" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                                <GridPane hgap="8.0" vgap="8.0">
+                                                    <children>
+                                                        <Button fx:id="btnAccesoVentas" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-exito" text="F1 · Caja POS" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                        <Button fx:id="btnAccesoProductos" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-primario" text="F2 · Productos" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                                                        <Button fx:id="btnAccesoInventario" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-primario" text="F3 · Inventario" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                        <Button fx:id="btnAccesoDevoluciones" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-secundario" text="F4 · Devoluciones" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                                        <Button fx:id="btnAccesoReportes" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-primario" text="F5 · Reportes PDF" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                                                        <Button fx:id="btnAccesoIA" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-exito" text="F6 · Asistente IA" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                                                        <Button fx:id="btnAccesoAdmin" maxWidth="Infinity" GridPane.hgrow="ALWAYS" styleClass="boton-atajo" text="F8 · Cajeros y Paleta de Colores" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="3" />
+                                                    </children>
+                                                </GridPane>
+                                            </children>
+                                        </VBox>
+                                    </children>
+                                </VBox>
+                            </children>
+                        </HBox>
+                    </children>
+                </VBox>
+
+                <!-- ====================================================================== -->
+                <!-- 8. PANEL DE ADMINISTRACIÓN: CAJEROS, PERMISOS Y PALETA DE COLORES (F8) -->
+                <!-- ====================================================================== -->
+                <VBox fx:id="paneAdmin" spacing="10.0" style="-fx-padding: 12;" visible="false" managed="false">
+                    <children>
+                        <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                            <tabs>
+                                <!-- Pestaña 8.1: Cajeros, Administrador y Permisos -->
+                                <Tab text="👥 Cajeros, Administrador y Permisos (estilo eleventa)">
+                                    <content>
+                                        <HBox spacing="12.0" style="-fx-padding: 10 0 0 0;">
+                                            <children>
+                                                <VBox prefWidth="430.0" spacing="8.0" styleClass="panel-caja">
+                                                    <children>
+                                                        <Label text="Alta y Permisos de Usuario" styleClass="texto-acento" style="-fx-font-size: 15px;" />
+                                                        <GridPane hgap="8.0" vgap="7.0">
+                                                            <children>
+                                                                <Label text="ID:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                                <TextField fx:id="txtIdUsuario" promptText="USR-03" prefWidth="110.0" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                                                                <Label text="Rol:" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+                                                                <ComboBox fx:id="CrolUsuario" prefWidth="150.0" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+
+                                                                <Label text="Nombre:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                                <TextField fx:id="txtNombreUsuario" promptText="Nombre completo del cajero" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="1" />
+
+                                                                <Label text="Usuario:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                                                                <TextField fx:id="txtLoginUsuario" promptText="Nombre de acceso (sin espacios)" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="2" />
+
+                                                                <Label text="Clave/PIN:" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                                                                <PasswordField fx:id="txtClaveUsuario" promptText="PIN / Contraseña (vacío al modificar = conservar)" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="3" />
+                                                            </children>
+                                                        </GridPane>
+
+                                                        <VBox spacing="7.0" styleClass="caja-sub">
+                                                            <children>
+                                                                <Label text="Permisos Asignados al Cajero:" style="-fx-font-weight: bold;" />
+                                                                <GridPane hgap="12.0" vgap="7.0">
+                                                                    <children>
+                                                                        <CheckBox fx:id="chkPermVentas" text="F1 · Ventas y Cobro en Caja" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                                                        <CheckBox fx:id="chkPermDescuento" text="F9 · Aplicar Descuentos" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                                                                        <CheckBox fx:id="chkPermProductos" text="F2 · Catálogo / Productos" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                                                                        <CheckBox fx:id="chkPermInventario" text="F3 · Inventario y Ajustes" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                                                        <CheckBox fx:id="chkPermDevoluciones" text="F4 · Devoluciones" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                                                                        <CheckBox fx:id="chkPermReportes" text="F5 · Reportes PDF" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                                                                        <CheckBox fx:id="chkPermIA" text="F6 · Asistente IA" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                                                                        <CheckBox fx:id="chkPermCorte" text="F7 · Corte y Tablero" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+                                                                        <CheckBox fx:id="chkPermBajaProductos" text="Dar de baja productos" GridPane.columnIndex="0" GridPane.rowIndex="4" />
+                                                                        <CheckBox fx:id="chkPermEditarFondoCaja" text="Alterar fondo de caja" GridPane.columnIndex="1" GridPane.rowIndex="4" />
+                                                                        <CheckBox fx:id="chkPermAdmin" text="F8 · Administrar Cajeros y Sistema" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="5" />
+                                                                    </children>
+                                                                </GridPane>
+                                                            </children>
+                                                        </VBox>
+
+                                                        <HBox spacing="6.0">
+                                                            <children>
+                                                                <Button fx:id="btnGuardarUsuario" HBox.hgrow="ALWAYS" maxWidth="Infinity" styleClass="boton-exito" text="Crear Usuario" />
+                                                                <Button fx:id="btnModificarUsuario" HBox.hgrow="ALWAYS" maxWidth="Infinity" styleClass="boton-primario" text="Guardar Cambios" />
+                                                            </children>
+                                                        </HBox>
+                                                        <HBox spacing="6.0">
+                                                            <children>
+                                                                <Button fx:id="btnBajaUsuario" HBox.hgrow="ALWAYS" maxWidth="Infinity" styleClass="boton-peligro" text="Activar / Desactivar" />
+                                                                <Button fx:id="btnLimpiarUsuario" HBox.hgrow="ALWAYS" maxWidth="Infinity" styleClass="boton-secundario" text="Nuevo / Limpiar" />
+                                                            </children>
+                                                        </HBox>
+                                                    </children>
+                                                </VBox>
+
+                                                <VBox spacing="8.0" HBox.hgrow="ALWAYS" styleClass="panel-caja">
+                                                    <children>
+                                                        <Label text="Cajeros y Administradores Registrados" styleClass="texto-acento" style="-fx-font-size: 15px;" />
+                                                        <TableView fx:id="Tusuarios" VBox.vgrow="ALWAYS">
+                                                            <columns>
+                                                                <TableColumn fx:id="colUsrId" text="ID" prefWidth="70.0" />
+                                                                <TableColumn fx:id="colUsrLogin" text="Usuario" prefWidth="105.0" />
+                                                                <TableColumn fx:id="colUsrNombre" text="Nombre Completo" prefWidth="175.0" />
+                                                                <TableColumn fx:id="colUsrRol" text="Rol" prefWidth="105.0" />
+                                                                <TableColumn fx:id="colUsrPermisos" text="Permisos Activos" prefWidth="245.0" />
+                                                                <TableColumn fx:id="colUsrEstado" text="Estado" prefWidth="80.0" />
+                                                            </columns>
+                                                            <columnResizePolicy>
+                                                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                                            </columnResizePolicy>
+                                                        </TableView>
+                                                    </children>
+                                                </VBox>
+                                            </children>
+                                        </HBox>
+                                    </content>
+                                </Tab>
+
+                                <!-- Pestaña 8.2: Paleta de Colores y Apariencia -->
+                                <Tab text="🎨 Paleta de Colores y Datos del Negocio">
+                                    <content>
+                                        <VBox spacing="14.0" style="-fx-padding: 14 0 0 0;">
+                                            <children>
+                                                <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="panel-caja">
+                                                    <children>
+                                                        <Label text="Nombre del Minisúper / Tienda:" style="-fx-font-weight: bold;" />
+                                                        <TextField fx:id="txtConfigNombreTienda" HBox.hgrow="ALWAYS" promptText="Nombre comercial que aparece en tickets y encabezado" />
+                                                        <Button fx:id="btnGuardarNombreTienda" styleClass="boton-exito" text="Guardar Nombre" />
+                                                    </children>
+                                                </HBox>
+
+                                                <VBox spacing="6.0" styleClass="panel-caja">
+                                                    <children>
+                                                        <Label text="Personalización Visual del Punto de Venta" styleClass="titulo-seccion" />
+                                                        <Label fx:id="lblPaletaActual" text="Paleta activa: eleventa Clásico (Azul Corporativo)" styleClass="texto-acento" />
+                                                        <Label text="Elija una paleta para cambiar los colores de todo el sistema al instante. La preferencia se guarda automáticamente." styleClass="subtitulo-seccion" />
+                                                    </children>
+                                                </VBox>
+
+                                                <HBox spacing="12.0">
+                                                    <children>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="8.0" styleClass="panel-caja">
+                                                            <children>
+                                                                <HBox style="-fx-background-color: linear-gradient(to right, #0f4c75, #1b6ca8); -fx-padding: 16; -fx-background-radius: 6;" />
+                                                                <Label text="eleventa Clásico" style="-fx-font-weight: bold; -fx-font-size: 14px;" />
+                                                                <Label text="Azul corporativo y fondo claro de alto contraste." wrapText="true" />
+                                                                <Button fx:id="btnPaletaEleventa" maxWidth="Infinity" styleClass="boton-primario" text="Aplicar Azul" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="8.0" styleClass="panel-caja">
+                                                            <children>
+                                                                <HBox style="-fx-background-color: linear-gradient(to right, #065f46, #059669); -fx-padding: 16; -fx-background-radius: 6;" />
+                                                                <Label text="Verde Esmeralda" style="-fx-font-weight: bold; -fx-font-size: 14px;" />
+                                                                <Label text="Tonos verdes frescos ideales para minisúper y abarrotes." wrapText="true" />
+                                                                <Button fx:id="btnPaletaEsmeralda" maxWidth="Infinity" styleClass="boton-exito" text="Aplicar Esmeralda" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="8.0" styleClass="panel-caja">
+                                                            <children>
+                                                                <HBox style="-fx-background-color: linear-gradient(to right, #020617, #0284c7); -fx-padding: 16; -fx-background-radius: 6;" />
+                                                                <Label text="Modo Oscuro Pro" style="-fx-font-weight: bold; -fx-font-size: 14px;" />
+                                                                <Label text="Tema nocturno grafito y cian para descansar la vista." wrapText="true" />
+                                                                <Button fx:id="btnPaletaOscuro" maxWidth="Infinity" styleClass="boton-primario" text="Aplicar Oscuro" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="8.0" styleClass="panel-caja">
+                                                            <children>
+                                                                <HBox style="-fx-background-color: linear-gradient(to right, #7c2d12, #ea580c); -fx-padding: 16; -fx-background-radius: 6;" />
+                                                                <Label text="Retail Cálido" style="-fx-font-weight: bold; -fx-font-size: 14px;" />
+                                                                <Label text="Terracota y naranja cálido de alta energía comercial." wrapText="true" />
+                                                                <Button fx:id="btnPaletaNaranja" maxWidth="Infinity" styleClass="boton-primario" text="Aplicar Naranja" />
+                                                            </children>
+                                                        </VBox>
+                                                        <VBox HBox.hgrow="ALWAYS" spacing="8.0" styleClass="panel-caja">
+                                                            <children>
+                                                                <HBox style="-fx-background-color: linear-gradient(to right, #312e81, #4f46e5); -fx-padding: 16; -fx-background-radius: 6;" />
+                                                                <Label text="Índigo Ejecutivo" style="-fx-font-weight: bold; -fx-font-size: 14px;" />
+                                                                <Label text="Morado índigo moderno y limpio para administración." wrapText="true" />
+                                                                <Button fx:id="btnPaletaIndigo" maxWidth="Infinity" styleClass="boton-primario" text="Aplicar Índigo" />
+                                                            </children>
+                                                        </VBox>
+                                                    </children>
+                                                </HBox>
+                                            </children>
+                                        </VBox>
+                                    </content>
+                                </Tab>
+                            </tabs>
+                        </TabPane>
+                    </children>
+                </VBox>
+
             </children>
         </StackPane>
     </center>
+
+    <!-- BARRA INFERIOR DE ATAJOS ESTILO ELEVENTA -->
+    <bottom>
+        <HBox fx:id="barraInferior" alignment="CENTER_LEFT" spacing="14.0" styleClass="barra-estado-inferior">
+            <children>
+                <Label fx:id="lblAtajosBarra"
+                       text="Atajos: F1 Ventas · F2 Productos · F3 Inventario · F4 Devoluciones · F5 Reportes · F6 IA · F7 Corte · F8 Cajeros  |  Caja: ENTER Agregar · F9 Desc.% · F10 Buscar · F11 Efectivo · F12 Cobrar"
+                       style="-fx-font-size: 11.5px; -fx-font-weight: bold;" />
+            </children>
+        </HBox>
+    </bottom>
 </BorderPane>

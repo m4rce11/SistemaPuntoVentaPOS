@@ -16,6 +16,7 @@ import Principal.SistemaPuntoVentaPOS.Modelo.GestorBaseDatosPOS;
 import Principal.SistemaPuntoVentaPOS.Modelo.MovimientoInventario;
 import Principal.SistemaPuntoVentaPOS.Modelo.Producto;
 import Principal.SistemaPuntoVentaPOS.Modelo.Subcategoria;
+import Principal.SistemaPuntoVentaPOS.Modelo.UsuarioPOS;
 import Principal.SistemaPuntoVentaPOS.Modelo.Venta;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -33,6 +34,7 @@ public class Cpuntoventa extends Application {
     static ListCrud<DetalleVenta> listadetallesventa;
     static ListCrud<Devolucion> listadevoluciones;
     static ListCrud<DetalleDevolucion> listadetallesdevolucion;
+    static ListCrud<UsuarioPOS> listausuarios;
 
     @Override
     public void start(Stage stage) throws Exception {
@@ -41,7 +43,7 @@ public class Cpuntoventa extends Application {
 
         Cvista vista = loader.getController();
 
-        new ControladorPrincipal(
+        ControladorPrincipal controlador = new ControladorPrincipal(
                 vista,
                 listacategorias,
                 listasubcategorias,
@@ -50,16 +52,31 @@ public class Cpuntoventa extends Application {
                 listaventas,
                 listadetallesventa,
                 listadevoluciones,
-                listadetallesdevolucion
+                listadetallesdevolucion,
+                listausuarios
         );
 
         Scene scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("Vista/estilos.css").toExternalForm());
 
-        stage.setTitle("Minisúper y Abarrotes 'El Progreso' — Sistema de Punto de Venta Inteligente (POS)");
+        String nombreNegocio = GestorBaseDatosPOS.obtenerConfiguracion("NOMBRE_NEGOCIO", "Minisúper y Abarrotes 'El Progreso'");
+        stage.setTitle(nombreNegocio + " — Punto de Venta POS");
         stage.setScene(scene);
         stage.setMaximized(true);
+        stage.setOnCloseRequest(event -> {
+            event.consume();
+            if (controlador.confirmarYSalirConBackup()) {
+                javafx.application.Platform.exit();
+            }
+        });
         stage.show();
+        javafx.application.Platform.runLater(() -> {
+            if (GestorBaseDatosPOS.esPrimeraEjecucion()) {
+                vista.getTxtSetupNombreTienda().requestFocus();
+            } else {
+                vista.getTxtClaveLogin().requestFocus();
+            }
+        });
     }
 
     public static void cargadedatos() {
@@ -75,6 +92,7 @@ public class Cpuntoventa extends Application {
         listadetallesventa = new ListCrud<>();
         listadevoluciones = new ListCrud<>();
         listadetallesdevolucion = new ListCrud<>();
+        listausuarios = new ListCrud<>();
 
         ArrayList<String[]> datosCat = bd.consultar("Categorias", "*", "");
         ArrayList<String[]> datosSub = bd.consultar("Subcategorias", "*", "");
@@ -84,6 +102,11 @@ public class Cpuntoventa extends Application {
         ArrayList<String[]> datosDetVta = bd.consultar("DetalleVentas", "*", "");
         ArrayList<String[]> datosDev = bd.consultar("Devoluciones", "*", "");
         ArrayList<String[]> datosDetDev = bd.consultar("DetalleDevoluciones", "*", "");
+        String colsUsr = "IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol, "
+                + "PermVentas, PermDescuento, PermProductos, PermInventario, "
+                + "PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin, "
+                + "PermBajaProductos, PermEditarFondoCaja, Estado";
+        ArrayList<String[]> datosUsr = bd.consultar("UsuariosPOS", colsUsr, "");
 
         try {
             for (String[] d : datosCat) {
@@ -123,6 +146,19 @@ public class Cpuntoventa extends Application {
                 listadetallesdevolucion.agregar(new DetalleDevolucion(
                         d[0], d[1], d[2], d[3], d[4], d[5], d[6]
                 ));
+            }
+            for (String[] d : datosUsr) {
+                if (d.length >= 17) {
+                    listausuarios.agregar(new UsuarioPOS(
+                            d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7],
+                            d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15], d[16]
+                    ));
+                } else {
+                    listausuarios.agregar(new UsuarioPOS(
+                            d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7],
+                            d[8], d[9], d[10], d[11], d[12], d[13], d[14]
+                    ));
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();

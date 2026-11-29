@@ -4,9 +4,16 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 import Principal.SistemaPuntoVentaPOS.Librerias.ListCrud;
 
@@ -17,10 +24,232 @@ public class GestorBaseDatosPOS {
     public static final String USUARIO_SQL = "sa";
     public static final String PASSWORD_SQL = "12345";
     public static final String ARCHIVO_ACCDB = "DatosPuntoVenta.accdb";
+    private static String ultimoEstadoConexion = "● Sin conexión a BD";
+    private static boolean tablasExtendidasVerificadas = false;
 
     public static ConexionBD abrirConexion() {
         inicializarBaseLocalSiNoExiste();
-        return new Conexion_SQL(SERVIDOR_SQL, NOMBRE_BD_SQL, USUARIO_SQL, PASSWORD_SQL);
+        ConexionBD con = new Conexion_SQL(SERVIDOR_SQL, NOMBRE_BD_SQL, USUARIO_SQL, PASSWORD_SQL);
+        actualizarEstadoConexion(con);
+        if (!tablasExtendidasVerificadas && con.getConexion() != null) {
+            asegurarTablasUsuariosYConfig(con.getConexion());
+            tablasExtendidasVerificadas = true;
+        }
+        return con;
+    }
+
+    public static void asegurarTablasUsuariosYConfig(Connection con) {
+        if (con == null) return;
+        try {
+            boolean esSqlServer = false;
+            try {
+                String prod = con.getMetaData().getDatabaseProductName();
+                esSqlServer = prod != null && prod.toLowerCase().contains("sql server");
+            } catch (Exception ignore) {
+            }
+
+            if (!existeTabla(con, "UsuariosPOS")) {
+                try (Statement st = con.createStatement()) {
+                    if (esSqlServer) {
+                        st.execute("CREATE TABLE UsuariosPOS ("
+                                + "IdUsuario VARCHAR(15) NOT NULL PRIMARY KEY, "
+                                + "Usuario VARCHAR(40) NOT NULL, "
+                                + "NombreCompleto VARCHAR(100) NOT NULL, "
+                                + "ClaveHash VARCHAR(100) NOT NULL, "
+                                + "Rol VARCHAR(25) NOT NULL, "
+                                + "PermVentas VARCHAR(5) NOT NULL, "
+                                + "PermDescuento VARCHAR(5) NOT NULL, "
+                                + "PermProductos VARCHAR(5) NOT NULL, "
+                                + "PermInventario VARCHAR(5) NOT NULL, "
+                                + "PermDevoluciones VARCHAR(5) NOT NULL, "
+                                + "PermReportes VARCHAR(5) NOT NULL, "
+                                + "PermIA VARCHAR(5) NOT NULL, "
+                                + "PermCorte VARCHAR(5) NOT NULL, "
+                                + "PermAdmin VARCHAR(5) NOT NULL, "
+                                + "PermBajaProductos VARCHAR(5) NOT NULL, "
+                                + "PermEditarFondoCaja VARCHAR(5) NOT NULL, "
+                                + "Estado VARCHAR(15) NOT NULL)");
+                    } else {
+                        st.execute("CREATE TABLE UsuariosPOS ("
+                                + "IdUsuario TEXT(15) PRIMARY KEY, "
+                                + "Usuario TEXT(40), "
+                                + "NombreCompleto TEXT(100), "
+                                + "ClaveHash TEXT(100), "
+                                + "Rol TEXT(25), "
+                                + "PermVentas TEXT(5), "
+                                + "PermDescuento TEXT(5), "
+                                + "PermProductos TEXT(5), "
+                                + "PermInventario TEXT(5), "
+                                + "PermDevoluciones TEXT(5), "
+                                + "PermReportes TEXT(5), "
+                                + "PermIA TEXT(5), "
+                                + "PermCorte TEXT(5), "
+                                + "PermAdmin TEXT(5), "
+                                + "PermBajaProductos TEXT(5), "
+                                + "PermEditarFondoCaja TEXT(5), "
+                                + "Estado TEXT(15))");
+                    }
+                }
+            } else {
+                asegurarColumnaUsuarios(con, "PermBajaProductos", esSqlServer ? "VARCHAR(5)" : "TEXT(5)");
+                asegurarColumnaUsuarios(con, "PermEditarFondoCaja", esSqlServer ? "VARCHAR(5)" : "TEXT(5)");
+                try (Statement st = con.createStatement()) {
+                    st.executeUpdate("UPDATE UsuariosPOS SET PermBajaProductos = '1', PermEditarFondoCaja = '1' WHERE Rol = 'Administrador' AND (PermBajaProductos IS NULL OR PermBajaProductos = '')");
+                    st.executeUpdate("UPDATE UsuariosPOS SET PermBajaProductos = '0' WHERE PermBajaProductos IS NULL OR PermBajaProductos = ''");
+                    st.executeUpdate("UPDATE UsuariosPOS SET PermEditarFondoCaja = '0' WHERE PermEditarFondoCaja IS NULL OR PermEditarFondoCaja = ''");
+                }
+            }
+
+            if (!existeTabla(con, "ConfiguracionPOS")) {
+                try (Statement st = con.createStatement()) {
+                    if (esSqlServer) {
+                        st.execute("CREATE TABLE ConfiguracionPOS ("
+                                + "Clave VARCHAR(60) NOT NULL PRIMARY KEY, "
+                                + "Valor VARCHAR(200) NOT NULL)");
+                    } else {
+                        st.execute("CREATE TABLE ConfiguracionPOS ("
+                                + "Clave TEXT(60) PRIMARY KEY, "
+                                + "Valor TEXT(200))");
+                    }
+                }
+            }
+
+            BaseDatos bd = new BaseDatos(con);
+            if (bd.consultar("UsuariosPOS", "IdUsuario", "").isEmpty()) {
+                UsuarioPOS admin = new UsuarioPOS(
+                        "USR-01", "admin", "Administrador General",
+                        UsuarioPOS.hashClave("1234"), "Administrador",
+                        "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "Activo"
+                );
+                UsuarioPOS cajero = new UsuarioPOS(
+                        "USR-02", "cajero", "Cajero Turno 1",
+                        UsuarioPOS.hashClave("0000"), "Cajero",
+                        "1", "1", "1", "1", "1", "1", "1", "1", "0", "0", "0", "Activo"
+                );
+                String cols = "IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol, "
+                        + "PermVentas, PermDescuento, PermProductos, PermInventario, "
+                        + "PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin, "
+                        + "PermBajaProductos, PermEditarFondoCaja, Estado";
+                bd.insertar("UsuariosPOS", cols, admin.aArregloSQL());
+                bd.insertar("UsuariosPOS", cols, cajero.aArregloSQL());
+            }
+
+            if (!bd.existe("ConfiguracionPOS", "Clave = 'PALETA_COLORES'")) {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"PALETA_COLORES", "ELEVENTA_AZUL"});
+            }
+            if (!bd.existe("ConfiguracionPOS", "Clave = 'FONDO_CAJA_INICIAL'")) {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"FONDO_CAJA_INICIAL", "500.00"});
+            }
+            if (!bd.existe("ConfiguracionPOS", "Clave = 'NOMBRE_NEGOCIO'")) {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"NOMBRE_NEGOCIO", "Minisúper y Abarrotes 'El Progreso'"});
+            }
+            if (!bd.existe("ConfiguracionPOS", "Clave = 'CONFIGURACION_INICIAL_COMPLETADA'")) {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"CONFIGURACION_INICIAL_COMPLETADA", "0"});
+            }
+        } catch (Exception e) {
+            System.err.println("Error al verificar tablas UsuariosPOS/ConfiguracionPOS: " + e.getMessage());
+        }
+    }
+
+    public static boolean esPrimeraEjecucion() {
+        return !"1".equals(obtenerConfiguracion("CONFIGURACION_INICIAL_COMPLETADA", "0").trim());
+    }
+
+    private static void asegurarColumnaUsuarios(Connection con, String columna, String tipoSql) {
+        try {
+            DatabaseMetaData meta = con.getMetaData();
+            boolean existe = false;
+            try (ResultSet rs = meta.getColumns(null, null, null, null)) {
+                while (rs.next()) {
+                    String t = rs.getString("TABLE_NAME");
+                    String c = rs.getString("COLUMN_NAME");
+                    if (t != null && c != null && t.equalsIgnoreCase("UsuariosPOS") && c.equalsIgnoreCase(columna)) {
+                        existe = true;
+                        break;
+                    }
+                }
+            }
+            if (!existe) {
+                try (Statement st = con.createStatement()) {
+                    st.execute("ALTER TABLE UsuariosPOS ADD COLUMN " + columna + " " + tipoSql);
+                }
+            }
+        } catch (Exception ignore) {
+        }
+    }
+
+    private static boolean existeTabla(Connection con, String nombreTabla) {
+        try {
+            DatabaseMetaData meta = con.getMetaData();
+            try (ResultSet rs = meta.getTables(null, null, null, new String[] {"TABLE"})) {
+                while (rs.next()) {
+                    String t = rs.getString("TABLE_NAME");
+                    if (t != null && t.equalsIgnoreCase(nombreTabla)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return false;
+    }
+
+    public static String obtenerConfiguracion(String clave, String valorPorDefecto) {
+        ConexionBD con = abrirConexion();
+        try {
+            if (con.getConexion() == null) return valorPorDefecto;
+            try (PreparedStatement ps = con.getConexion().prepareStatement("SELECT Valor FROM ConfiguracionPOS WHERE Clave = ?")) {
+                ps.setString(1, clave);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        String val = rs.getString(1);
+                        if (val != null && !val.isBlank()) return val;
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        } finally {
+            con.cerrarConexion();
+        }
+        return valorPorDefecto;
+    }
+
+    public static void guardarConfiguracion(String clave, String valor) {
+        ConexionBD con = abrirConexion();
+        try {
+            if (con.getConexion() == null) return;
+            BaseDatos bd = new BaseDatos(con.getConexion());
+            String escClave = clave.replace("'", "''");
+            if (bd.existe("ConfiguracionPOS", "Clave = '" + escClave + "'")) {
+                bd.modificar("ConfiguracionPOS", "Valor", valor, "Clave = '" + escClave + "'");
+            } else {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {clave, valor});
+            }
+        } catch (Exception ignore) {
+        } finally {
+            con.cerrarConexion();
+        }
+    }
+
+    public static String getUltimoEstadoConexion() {
+        return ultimoEstadoConexion;
+    }
+
+    private static void actualizarEstadoConexion(ConexionBD con) {
+        if (con == null || con.getConexion() == null) {
+            ultimoEstadoConexion = "● Base de Datos Desconectada";
+            return;
+        }
+        try {
+            String prod = con.getConexion().getMetaData().getDatabaseProductName();
+            if (prod != null && prod.toLowerCase().contains("sql server")) {
+                ultimoEstadoConexion = "● SQL Server Conectado";
+            } else {
+                ultimoEstadoConexion = "● BD Local Conectada (" + ARCHIVO_ACCDB + ")";
+            }
+        } catch (Exception e) {
+            ultimoEstadoConexion = "● Base de Datos Conectada";
+        }
     }
 
     public static void inicializarBaseLocalSiNoExiste() {
@@ -231,5 +460,20 @@ public class GestorBaseDatosPOS {
 
     private static String esc(String s) {
         return s == null ? "" : s.replace("'", "''");
+    }
+
+    public static File crearBackupLocal() throws Exception {
+        File origen = new File(ARCHIVO_ACCDB);
+        if (!origen.exists()) {
+            throw new IllegalStateException("No se encontró la base de datos local: " + origen.getAbsolutePath());
+        }
+        File carpetaBackups = new File("backups");
+        if (!carpetaBackups.exists() && !carpetaBackups.mkdirs()) {
+            throw new IllegalStateException("No se pudo crear la carpeta de respaldos: " + carpetaBackups.getAbsolutePath());
+        }
+        String marcaTiempo = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+        File destino = new File(carpetaBackups, "Backup_POS_" + marcaTiempo + ".accdb");
+        Files.copy(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return destino;
     }
 }

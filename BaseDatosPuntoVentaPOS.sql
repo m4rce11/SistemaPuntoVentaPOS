@@ -148,6 +148,33 @@ CREATE TABLE DetalleDevoluciones (
 );
 GO
 
+CREATE TABLE UsuariosPOS (
+    IdUsuario        VARCHAR(15)    NOT NULL PRIMARY KEY,
+    Usuario          VARCHAR(40)    NOT NULL UNIQUE,
+    NombreCompleto   VARCHAR(100)   NOT NULL,
+    ClaveHash        VARCHAR(100)   NOT NULL,
+    Rol              VARCHAR(25)    NOT NULL,
+    PermVentas       VARCHAR(5)     NOT NULL DEFAULT '1',
+    PermDescuento    VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermProductos    VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermInventario   VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermDevoluciones VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermReportes     VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermIA           VARCHAR(5)     NOT NULL DEFAULT '1',
+    PermCorte        VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermAdmin        VARCHAR(5)     NOT NULL DEFAULT '0',
+    PermBajaProductos   VARCHAR(5)  NOT NULL DEFAULT '0',
+    PermEditarFondoCaja VARCHAR(5)  NOT NULL DEFAULT '0',
+    Estado           VARCHAR(15)    NOT NULL DEFAULT 'Activo'
+);
+GO
+
+CREATE TABLE ConfiguracionPOS (
+    Clave            VARCHAR(60)    NOT NULL PRIMARY KEY,
+    Valor            VARCHAR(200)   NOT NULL
+);
+GO
+
 CREATE INDEX IX_Productos_Categoria ON Productos(IdCategoria, IdSubcategoria);
 CREATE INDEX IX_Productos_CodigoBarras ON Productos(CodigoBarras);
 CREATE INDEX IX_Productos_EstadoStock ON Productos(Estado, StockActual, StockMinimo);
