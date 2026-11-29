@@ -146,6 +146,9 @@ public class GestorBaseDatosPOS {
             if (!bd.existe("ConfiguracionPOS", "Clave = 'CONFIGURACION_INICIAL_COMPLETADA'")) {
                 bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"CONFIGURACION_INICIAL_COMPLETADA", "0"});
             }
+            if (!bd.existe("ConfiguracionPOS", "Clave = 'COMISION_TARJETA_PCT'")) {
+                bd.insertar("ConfiguracionPOS", "Clave, Valor", new String[] {"COMISION_TARJETA_PCT", "0.00"});
+            }
         } catch (Exception e) {
             System.err.println("Error al verificar tablas UsuariosPOS/ConfiguracionPOS: " + e.getMessage());
         }

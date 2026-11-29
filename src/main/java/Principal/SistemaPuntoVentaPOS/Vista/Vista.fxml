@@ -103,10 +103,14 @@
                                                         <TextField fx:id="txtSetupNombreTienda" promptText="Ej. Minisúper Navarro / Abarrotes La Esquina" />
                                                         <HBox alignment="CENTER_LEFT" spacing="8.0">
                                                             <children>
-                                                                <Label text="Fondo inicial de caja ($):" style="-fx-font-weight: bold;" />
-                                                                <TextField fx:id="txtSetupFondoInicial" text="500.00" prefWidth="110.0" />
+                                                                <Label text="Fondo inicial ($):" style="-fx-font-weight: bold;" />
+                                                                <TextField fx:id="txtSetupFondoInicial" text="500.00" prefWidth="90.0" />
+                                                                <Label text="Comisión tarjeta (%):" style="-fx-font-weight: bold;" />
+                                                                <TextField fx:id="txtSetupComisionTarjeta" text="0" prefWidth="65.0" promptText="0" />
                                                             </children>
                                                         </HBox>
+                                                        <Label text="Comisión tarjeta opcional: 0 = sin comisión (solo aplica al pagar con Tarjeta)."
+                                                               style="-fx-font-size: 11px;" wrapText="true" />
                                                     </children>
                                                 </VBox>
 
@@ -381,7 +385,7 @@
                                                             <children>
                                                                 <Label fx:id="lblSubtotalVenta" text="Subtotal: $0.00" style="-fx-text-fill: #cbd5e1; -fx-font-size: 12px;" />
                                                                 <Label fx:id="lblDescuentoVenta" text="Descuento: -$0.00" style="-fx-text-fill: #fbbf24; -fx-font-size: 12px;" />
-                                                                <Label fx:id="lblImpuestosVenta" text="IVA (16%): $0.00" style="-fx-text-fill: #cbd5e1; -fx-font-size: 12px;" />
+                                                                <Label fx:id="lblImpuestosVenta" text="Comisión Tarjeta: $0.00" style="-fx-text-fill: #cbd5e1; -fx-font-size: 12px;" />
                                                             </children>
                                                         </VBox>
                                                         <Region HBox.hgrow="ALWAYS" />
@@ -1191,6 +1195,10 @@
                                                         <Label text="Nombre del Minisúper / Tienda:" style="-fx-font-weight: bold;" />
                                                         <TextField fx:id="txtConfigNombreTienda" HBox.hgrow="ALWAYS" promptText="Nombre comercial que aparece en tickets y encabezado" />
                                                         <Button fx:id="btnGuardarNombreTienda" styleClass="boton-exito" text="Guardar Nombre" />
+                                                        <Separator orientation="VERTICAL" />
+                                                        <Label text="Comisión Tarjeta (%):" style="-fx-font-weight: bold;" />
+                                                        <TextField fx:id="txtConfigComisionTarjeta" prefWidth="75.0" text="0" promptText="0 = nada" />
+                                                        <Button fx:id="btnGuardarComisionTarjeta" styleClass="boton-primario" text="Guardar Comisión" />
                                                     </children>
                                                 </HBox>
 

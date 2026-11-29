@@ -84,6 +84,7 @@ public class ControladorPrincipal {
     private UsuarioPOS usuarioActual = null;
     private String paletaActual = "ELEVENTA_AZUL";
     private String nombreTienda = "Minisúper y Abarrotes 'El Progreso'";
+    private double comisionTarjetaPct = 0.0;
     private boolean cargandoUsuarioEnFormulario = false;
 
     // Estado de vista previa JasperReports
@@ -154,6 +155,16 @@ public class ControladorPrincipal {
         this.vista.getTxtFondoCajaInicial().setText(fondoGuardado);
         this.nombreTienda = GestorBaseDatosPOS.obtenerConfiguracion("NOMBRE_NEGOCIO", "Minisúper y Abarrotes 'El Progreso'");
         aplicarNombreTiendaEnInterfaz(this.nombreTienda);
+        String comisionGuardada = GestorBaseDatosPOS.obtenerConfiguracion("COMISION_TARJETA_PCT", "0.00");
+        try {
+            this.comisionTarjetaPct = Math.max(0.0, Double.parseDouble(comisionGuardada.trim()));
+        } catch (Exception ex) {
+            this.comisionTarjetaPct = 0.0;
+        }
+        String comisionFmt = String.format(Locale.US, "%.2f", this.comisionTarjetaPct);
+        this.vista.getTxtConfigComisionTarjeta().setText(comisionFmt);
+        this.vista.getTxtSetupComisionTarjeta().setText(comisionFmt);
+        recalcularTotalesCarrito();
         actualizarIndicadoresInicio();
 
         configurarCeldasComboUsuarios();
@@ -537,6 +548,7 @@ public class ControladorPrincipal {
         vista.getTxtSetupCajeroClave().setOnAction(e -> agregarCajeroEnSetup());
         vista.getBtnSetupFinalizar().setOnAction(e -> finalizarConfiguracionInicial());
         vista.getBtnGuardarNombreTienda().setOnAction(e -> guardarNombreTiendaDesdeAdmin());
+        vista.getBtnGuardarComisionTarjeta().setOnAction(e -> guardarComisionTarjetaDesdeAdmin());
 
         // Login / Cambio de usuario / Paleta rápida
         vista.getBtnIniciarSesion().setOnAction(e -> intentarIniciarSesion());
@@ -982,7 +994,7 @@ public class ControladorPrincipal {
 
         Producto nuevo = new Producto(
                 cod, barras, nom, desc, cat.getIdCategoria(), sub.getIdSubcategoria(),
-                unidad, String.valueOf(pCompra), String.valueOf(pVenta), "16.00",
+                unidad, String.valueOf(pCompra), String.valueOf(pVenta), "0.00",
                 String.valueOf(stockIni), String.valueOf(stockMin), rutaImg, "Activo"
         );
 
@@ -1406,7 +1418,7 @@ public class ControladorPrincipal {
         double pctDesc = obtenerPorcentajeDescuentoActual();
         if (existente != null) {
             existente.setCantidad(String.valueOf(enCarrito + cantAgregar));
-            existente.recalcularImportes(pctDesc, 16.0);
+            existente.recalcularImportes(pctDesc, 0.0);
             vista.getTcarrito().refresh();
         } else {
             String idTemp = "TMP-" + (carritoActual.cantidad() + 1);
@@ -1414,7 +1426,7 @@ public class ControladorPrincipal {
                     idTemp, "PENDIENTE", prod.getCodigoProducto(), prod.getNombre(),
                     String.valueOf(cantAgregar), prod.getPrecioVenta(), "0.00", "0.00", "0.00", "0"
             );
-            nuevoItem.recalcularImportes(pctDesc, 16.0);
+            nuevoItem.recalcularImportes(pctDesc, 0.0);
             carritoActual.agregar(nuevoItem);
         }
 
@@ -1464,7 +1476,7 @@ public class ControladorPrincipal {
         double total = 0.0;
 
         for (DetalleVenta dv : carritoActual.obtenerTodos()) {
-            dv.recalcularImportes(pctDesc, 16.0);
+            dv.recalcularImportes(pctDesc, 0.0);
             double bruto = dv.obtenerCantidadNumerica() * dv.obtenerPrecioUnitarioNumerico();
             double desc = Double.parseDouble(dv.getDescuentoLinea());
             double iva = Double.parseDouble(dv.getImpuestoLinea());
@@ -1478,13 +1490,27 @@ public class ControladorPrincipal {
         return new double[] { subtotal, descuento, impuestos, total };
     }
 
+    private double calcularComisionTarjeta(double base, String metodo) {
+        if ("Tarjeta".equalsIgnoreCase(metodo) && comisionTarjetaPct > 0.0) {
+            return base * (comisionTarjetaPct / 100.0);
+        }
+        return 0.0;
+    }
+
     private void recalcularTotalesCarrito() {
         double[] r = calcularResumenNumericoCarrito();
-        double subtotal = r[0], descuento = r[1], impuestos = r[2], total = r[3];
+        double subtotal = r[0], descuento = r[1], baseTotal = r[3];
+        String metodo = vista.getCmetodoPago().getSelectionModel().getSelectedItem();
+        double comision = calcularComisionTarjeta(baseTotal, metodo);
+        double total = baseTotal + comision;
 
         vista.getLblSubtotalVenta().setText(String.format(Locale.US, "Subtotal: $%.2f", subtotal));
         vista.getLblDescuentoVenta().setText(String.format(Locale.US, "Descuento: -$%.2f", descuento));
-        vista.getLblImpuestosVenta().setText(String.format(Locale.US, "IVA (16%%): $%.2f", impuestos));
+        if ("Tarjeta".equalsIgnoreCase(metodo) && comisionTarjetaPct > 0.0) {
+            vista.getLblImpuestosVenta().setText(String.format(Locale.US, "Comisión Tarjeta (%.2f%%): $%.2f", comisionTarjetaPct, comision));
+        } else {
+            vista.getLblImpuestosVenta().setText("Comisión Tarjeta: $0.00");
+        }
         vista.getLblTotalVenta().setText(String.format(Locale.US, "TOTAL: $%.2f", total));
 
         int totalUnidades = 0;
@@ -1495,7 +1521,6 @@ public class ControladorPrincipal {
                 carritoActual.cantidad() + " artículo(s) · " + totalUnidades + " u."
         );
 
-        String metodo = vista.getCmetodoPago().getSelectionModel().getSelectedItem();
         boolean esEfectivo = "Efectivo".equalsIgnoreCase(metodo);
         vista.getTxtPagoRecibido().setDisable(!esEfectivo);
         vista.getBtnPagoExacto().setDisable(!esEfectivo);
@@ -1523,9 +1548,11 @@ public class ControladorPrincipal {
         }
 
         double[] r = calcularResumenNumericoCarrito();
-        double subtotal = r[0], descuento = r[1], impuestos = r[2], total = r[3];
+        double subtotal = r[0], descuento = r[1], baseTotal = r[3];
 
         String metodo = vista.getCmetodoPago().getSelectionModel().getSelectedItem();
+        double impuestos = calcularComisionTarjeta(baseTotal, metodo);
+        double total = baseTotal + impuestos;
         double pagoRecibido = total;
         if ("Efectivo".equalsIgnoreCase(metodo)) {
             String txtRec = vista.getTxtPagoRecibido().getText().trim();
@@ -1627,7 +1654,9 @@ public class ControladorPrincipal {
         ticket.append("------------------------------------------\n");
         ticket.append(String.format(Locale.US, "SUBTOTAL   : $%9.2f\n", subtotal));
         ticket.append(String.format(Locale.US, "DESCUENTO  : -$%8.2f\n", descuento));
-        ticket.append(String.format(Locale.US, "IVA (16%%)  : $%9.2f\n", impuestos));
+        if (impuestos > 0.0) {
+            ticket.append(String.format(Locale.US, "COM. TARJETA (%.2f%%): $%6.2f\n", comisionTarjetaPct, impuestos));
+        }
         ticket.append(String.format(Locale.US, "TOTAL MXN  : $%9.2f\n", total));
         ticket.append(String.format(Locale.US, "RECIBIDO   : $%9.2f\n", pagoRecibido));
         ticket.append(String.format(Locale.US, "CAMBIO     : $%9.2f\n", cambio));
@@ -2325,6 +2354,31 @@ public class ControladorPrincipal {
                 "El nombre del negocio ahora es: " + nuevo);
     }
 
+    private void guardarComisionTarjetaDesdeAdmin() {
+        String raw = vista.getTxtConfigComisionTarjeta().getText().trim();
+        double pct;
+        try {
+            pct = raw.isEmpty() ? 0.0 : Double.parseDouble(raw);
+            if (pct < 0.0 || Double.isNaN(pct) || Double.isInfinite(pct)) {
+                throw new NumberFormatException();
+            }
+        } catch (NumberFormatException ex) {
+            mostrarAlerta(AlertType.WARNING, "Comisión inválida",
+                    "Ingrese un porcentaje de comisión válido mayor o igual a 0 (0 = sin comisión).");
+            vista.getTxtConfigComisionTarjeta().requestFocus();
+            return;
+        }
+        String fmt = String.format(Locale.US, "%.2f", pct);
+        this.comisionTarjetaPct = pct;
+        GestorBaseDatosPOS.guardarConfiguracion("COMISION_TARJETA_PCT", fmt);
+        vista.getTxtConfigComisionTarjeta().setText(fmt);
+        recalcularTotalesCarrito();
+        mostrarAlerta(AlertType.INFORMATION, "Comisión Guardada",
+                pct == 0.0
+                        ? "Los pagos con tarjeta ahora no tienen comisión (0.00%)."
+                        : "Comisión por pago con tarjeta actualizada a: " + fmt + "%.");
+    }
+
     private void mostrarAsistenteConfiguracionInicial() {
         panelActual = "SETUP";
         vista.getCintaModulos().setVisible(false);
@@ -2335,6 +2389,7 @@ public class ControladorPrincipal {
         cajerosSetupBorrador.obtenerTodos().clear();
         vista.getTxtSetupNombreTienda().clear();
         vista.getTxtSetupFondoInicial().setText(GestorBaseDatosPOS.obtenerConfiguracion("FONDO_CAJA_INICIAL", "500.00"));
+        vista.getTxtSetupComisionTarjeta().setText(GestorBaseDatosPOS.obtenerConfiguracion("COMISION_TARJETA_PCT", "0"));
         vista.getTxtSetupAdminNombre().clear();
         vista.getTxtSetupAdminUsuario().setText("admin");
         vista.getTxtSetupAdminClave().clear();
@@ -2413,6 +2468,19 @@ public class ControladorPrincipal {
             return;
         }
 
+        double comisionTarjeta;
+        try {
+            String rawCom = vista.getTxtSetupComisionTarjeta().getText().trim();
+            comisionTarjeta = rawCom.isEmpty() ? 0.0 : Double.parseDouble(rawCom);
+            if (comisionTarjeta < 0 || Double.isNaN(comisionTarjeta) || Double.isInfinite(comisionTarjeta)) {
+                throw new NumberFormatException();
+            }
+        } catch (NumberFormatException e) {
+            vista.getLblMensajeSetup().setText("⚠ Ingrese un porcentaje de comisión por tarjeta válido (>= 0, 0 = sin comisión).");
+            vista.getTxtSetupComisionTarjeta().requestFocus();
+            return;
+        }
+
         String adminNombre = vista.getTxtSetupAdminNombre().getText().trim();
         if (adminNombre.isEmpty()) adminNombre = "Administrador Principal";
         String adminLogin = vista.getTxtSetupAdminUsuario().getText().trim().replace(" ", "");
@@ -2482,12 +2550,16 @@ public class ControladorPrincipal {
         }
 
         String fondoStr = String.format(Locale.US, "%.2f", fondo);
+        String comisionStr = String.format(Locale.US, "%.2f", comisionTarjeta);
+        this.comisionTarjetaPct = comisionTarjeta;
         GestorBaseDatosPOS.guardarConfiguracion("NOMBRE_NEGOCIO", tienda);
         GestorBaseDatosPOS.guardarConfiguracion("FONDO_CAJA_INICIAL", fondoStr);
+        GestorBaseDatosPOS.guardarConfiguracion("COMISION_TARJETA_PCT", comisionStr);
         GestorBaseDatosPOS.guardarConfiguracion("CONFIGURACION_INICIAL_COMPLETADA", "1");
 
         aplicarNombreTiendaEnInterfaz(tienda);
         vista.getTxtFondoCajaInicial().setText(fondoStr);
+        vista.getTxtConfigComisionTarjeta().setText(comisionStr);
         vista.getTusuarios().refresh();
         actualizarIndicadoresInicio();
         mostrarPantallaLogin();

@@ -55,7 +55,7 @@ CREATE TABLE Productos (
     UnidadMedida     VARCHAR(25)    NOT NULL,
     PrecioCompra     DECIMAL(10,2)  NOT NULL,
     PrecioVenta      DECIMAL(10,2)  NOT NULL,
-    TasaImpuesto     DECIMAL(5,2)   NOT NULL DEFAULT 16.00,
+    TasaImpuesto     DECIMAL(5,2)   NOT NULL DEFAULT 0.00,
     StockActual      INT            NOT NULL DEFAULT 0,
     StockMinimo      INT            NOT NULL DEFAULT 5,
     RutaImagen       VARCHAR(200)   NOT NULL,

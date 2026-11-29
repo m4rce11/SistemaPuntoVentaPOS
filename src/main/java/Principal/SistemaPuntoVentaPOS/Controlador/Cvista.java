@@ -55,6 +55,7 @@ public class Cvista {
     @FXML private StackPane paneSetupInicial;
     @FXML private TextField txtSetupNombreTienda;
     @FXML private TextField txtSetupFondoInicial;
+    @FXML private TextField txtSetupComisionTarjeta;
     @FXML private TextField txtSetupAdminNombre;
     @FXML private TextField txtSetupAdminUsuario;
     @FXML private PasswordField txtSetupAdminClave;
@@ -357,6 +358,8 @@ public class Cvista {
     @FXML private TableColumn<UsuarioPOS, String> colUsrEstado;
     @FXML private TextField txtConfigNombreTienda;
     @FXML private Button btnGuardarNombreTienda;
+    @FXML private TextField txtConfigComisionTarjeta;
+    @FXML private Button btnGuardarComisionTarjeta;
     @FXML private Label lblPaletaActual;
     @FXML private Button btnPaletaEleventa;
     @FXML private Button btnPaletaEsmeralda;
@@ -388,6 +391,7 @@ public class Cvista {
     public StackPane getPaneSetupInicial() { return paneSetupInicial; }
     public TextField getTxtSetupNombreTienda() { return txtSetupNombreTienda; }
     public TextField getTxtSetupFondoInicial() { return txtSetupFondoInicial; }
+    public TextField getTxtSetupComisionTarjeta() { return txtSetupComisionTarjeta; }
     public TextField getTxtSetupAdminNombre() { return txtSetupAdminNombre; }
     public TextField getTxtSetupAdminUsuario() { return txtSetupAdminUsuario; }
     public PasswordField getTxtSetupAdminClave() { return txtSetupAdminClave; }
@@ -678,6 +682,8 @@ public class Cvista {
     public TableColumn<UsuarioPOS, String> getColUsrEstado() { return colUsrEstado; }
     public TextField getTxtConfigNombreTienda() { return txtConfigNombreTienda; }
     public Button getBtnGuardarNombreTienda() { return btnGuardarNombreTienda; }
+    public TextField getTxtConfigComisionTarjeta() { return txtConfigComisionTarjeta; }
+    public Button getBtnGuardarComisionTarjeta() { return btnGuardarComisionTarjeta; }
     public Label getLblPaletaActual() { return lblPaletaActual; }
     public Button getBtnPaletaEleventa() { return btnPaletaEleventa; }
     public Button getBtnPaletaEsmeralda() { return btnPaletaEsmeralda; }
