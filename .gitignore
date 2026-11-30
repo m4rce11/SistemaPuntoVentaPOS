@@ -5,3 +5,5 @@ target/
 Thumbs.db
 reportes_pdf/*.pdf
 backups/
+DatosPuntoVenta.accdb
+ProductosEscaneadosPOS.sql
