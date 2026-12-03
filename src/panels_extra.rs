@@ -899,7 +899,17 @@ pub fn render_devoluciones(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTem
                 });
 
                 ui.add_space(6.0);
-                ui.label(RichText::new("Comprobante Oficial de Devolución:").strong());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Comprobante Oficial de Devolución:").strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_enabled(!app.dev_comprobante.is_empty(), egui::Button::new(RichText::new("🖨 Imprimir").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
+                            match services::imprimir_ticket_windows("Ticket_Devolucion", &app.dev_comprobante) {
+                                Ok(p) => app.mostrar_alerta("Comprobante Impreso", &format!("Enviado a impresora y guardado en:\n{}", p.display())),
+                                Err(e) => app.mostrar_alerta("Impresión", &e),
+                            }
+                        }
+                    });
+                });
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ScrollArea::vertical().id_salt("scroll_comp_dev").max_height(half_h - 10.0).show(ui, |ui| {
                         ui.set_min_height((half_h - 15.0).max(80.0));
@@ -1268,7 +1278,17 @@ pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
         ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui_kit::panel_caja(ui, tema, |ui| {
-                    ui.label(RichText::new("Resumen Imprimible de Corte de Caja").size(13.5).strong().color(tema.accent));
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Resumen Imprimible de Corte de Caja").size(13.5).strong().color(tema.accent));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui_kit::boton_primario(ui, tema, "🖨 Imprimir Corte").clicked() {
+                                match services::imprimir_ticket_windows("Corte_Caja", &app.corte_resumen) {
+                                    Ok(p) => app.mostrar_alerta("Corte Enviado a Impresora", &format!("Enviado a impresora y guardado en:\n{}", p.display())),
+                                    Err(e) => app.mostrar_alerta("Impresión de Corte", &e),
+                                }
+                            }
+                        });
+                    });
                     let rh = (avail_h - 250.0).max(120.0);
                     ScrollArea::vertical().id_salt("scroll_corte_res").max_height(rh).show(ui, |ui| {
                         ui.set_min_height((rh - 6.0).max(80.0));

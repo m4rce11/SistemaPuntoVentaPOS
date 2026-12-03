@@ -464,3 +464,35 @@ pub fn exportar_reporte_archivo(tipo: &str, contenido_txt: &str) -> std::io::Res
     fs::write(&ruta_html, html)?;
     Ok(ruta_html)
 }
+
+pub fn imprimir_ticket_windows(nombre_base: &str, contenido: &str) -> Result<PathBuf, String> {
+    if contenido.trim().is_empty() {
+        return Err("No hay contenido de ticket para imprimir.".to_string());
+    }
+    let dir = PathBuf::from("tickets");
+    fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear carpeta tickets: {}", e))?;
+    let marca = Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let ruta = dir.join(format!("{}_{}.txt", nombre_base, marca));
+    fs::write(&ruta, contenido).map_err(|e| format!("No se pudo guardar ticket: {}", e))?;
+
+    let ruta_abs = fs::canonicalize(&ruta).unwrap_or_else(|_| ruta.clone());
+    let ruta_esc = ruta_abs.display().to_string().replace('\'', "''");
+    let cmd = format!(
+        "Get-Content -Raw -Encoding UTF8 '{}' | Out-Printer",
+        ruta_esc
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &cmd])
+        .output()
+        .map_err(|e| format!("No se pudo ejecutar impresión en Windows: {}", e))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!(
+            "Ticket guardado en {}, pero falló la impresora predeterminada: {}",
+            ruta.display(),
+            err.trim()
+        ));
+    }
+    Ok(ruta)
+}

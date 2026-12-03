@@ -675,8 +675,19 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                             app.venta_catalogo_sel = Some(cod);
                         }
                     } else {
-                        ScrollArea::vertical().id_salt("scroll_ticket_tab").max_height(cat_h + 30.0).show(ui, |ui| {
-                            ui.set_min_height(cat_h + 25.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Vista previa del último comprobante:").strong());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.add_enabled(!app.venta_ticket_actual.is_empty(), egui::Button::new(RichText::new("🖨 Imprimir Ticket").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
+                                    match services::imprimir_ticket_windows("Ticket_Venta", &app.venta_ticket_actual) {
+                                        Ok(p) => app.mostrar_alerta("Ticket Enviado a Impresora", &format!("Enviado a impresora predeterminada y guardado en:\n{}", p.display())),
+                                        Err(e) => app.mostrar_alerta("Impresión de Ticket", &e),
+                                    }
+                                }
+                            });
+                        });
+                        ScrollArea::vertical().id_salt("scroll_ticket_tab").max_height(cat_h + 4.0).show(ui, |ui| {
+                            ui.set_min_height(cat_h);
                             if app.venta_ticket_actual.is_empty() {
                                 ui.label("Aún no se ha generado ningún ticket en esta sesión.");
                             } else {
