@@ -1,0 +1,38 @@
+@startuml
+start
+:Cajero inicia sesión en Login;
+:Ingresar al módulo F1 Ventas;
+:Escanear código de barras o buscar producto;
+
+if (¿Producto existe y está Activo?) then (Sí)
+  if (¿Stock disponible >= cantidad?) then (Sí)
+    :Agregar o incrementar producto en carrito;
+    :Recalcular subtotal y descuento (IVA = 0%);
+  else (No)
+    :Mostrar alerta de límite de stock;
+  endif
+else (No)
+  :Mostrar aviso de producto no encontrado;
+endif
+
+:Seleccionar forma de pago (Efectivo / Tarjeta / Transferencia);
+
+if (¿Forma de pago = Tarjeta?) then (Sí)
+  :Calcular Comisión Tarjeta (%) configurada;
+else (No)
+  :Comisión Tarjeta = $0.00;
+endif
+
+:Calcular Total Final y Cambio;
+
+if (¿Cobro confirmado (F12)?) then (Sí)
+  :Registrar Venta en Access/SQL;
+  :Registrar DetalleVentas y descontar StockActual;
+  :Registrar MovimientoInventario (Salida);
+  :Generar Ticket Oficial de Venta;
+  if (¿Imprimir Ticket?) then (Sí)
+    :Guardar .txt y enviar a impresora Windows;
+  endif
+endif
+stop
+@enduml

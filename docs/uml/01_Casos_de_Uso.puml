@@ -1,0 +1,56 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Administrador (Dueño)" as Admin
+actor "Cajero" as Cajero
+actor "OpenFoodFacts API" as API
+actor "Impresora Windows" as Imp
+
+rectangle "Sistema de Punto de Venta Inteligente POS" {
+  usecase "CU-01: Configuración Inicial (1ra vez)" as CU01
+  usecase "CU-02: Iniciar Sesión / Cambiar Cajero" as CU02
+  usecase "CU-03: Registrar Venta y Cobro en Caja" as CU03
+  usecase "CU-04: Aplicar Descuentos y Comisión Tarjeta" as CU04
+  usecase "CU-05: Generar e Imprimir Ticket" as CU05
+  usecase "CU-06: Administrar Productos, Categorías y Subcategorías" as CU06
+  usecase "CU-07: Dar de Baja Lógica Productos" as CU07
+  usecase "CU-08: Gestionar Inventario (Entradas, Salidas, Ajustes)" as CU08
+  usecase "CU-09: Procesar Devoluciones (Parcial / Total)" as CU09
+  usecase "CU-10: Generar Reportes JasperReports y Exportar PDF" as CU10
+  usecase "CU-11: Consultar Asistente IA" as CU11
+  usecase "CU-12: Realizar Corte de Caja y Tablero" as CU12
+  usecase "CU-13: Alterar Fondo de Caja Inicial" as CU13
+  usecase "CU-14: Administrar Cajeros, Permisos y Paletas" as CU14
+  usecase "CU-15: Respaldo Local al Cerrar (.accdb / .sql)" as CU15
+}
+
+Admin --> CU01
+Admin --> CU02
+Admin --> CU03
+Admin --> CU06
+Admin --> CU07
+Admin --> CU08
+Admin --> CU09
+Admin --> CU10
+Admin --> CU11
+Admin --> CU12
+Admin --> CU13
+Admin --> CU14
+Admin --> CU15
+
+Cajero --> CU02
+Cajero --> CU03
+Cajero --> CU06
+Cajero --> CU08
+Cajero --> CU09
+Cajero --> CU10
+Cajero --> CU11
+Cajero --> CU12
+Cajero --> CU15
+
+CU03 ..> CU04 : <<include>>
+CU03 ..> CU05 : <<include>>
+CU06 ..> API : <<extend>>
+CU05 --> Imp
+@enduml

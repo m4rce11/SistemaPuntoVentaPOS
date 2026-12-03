@@ -1,0 +1,31 @@
+@startuml
+actor Cajero
+participant "Cvista (JavaFX)" as Vista
+participant "ControladorPrincipal" as Ctrl
+participant "GestorBaseDatosPOS / BaseDatos" as BD
+participant "DetalleVenta / Venta" as Modelo
+participant "ReporteJasperBase" as Rep
+
+Cajero -> Vista : Escanea código de barras (Enter)
+Vista -> Ctrl : agregarProductoACarrito()
+Ctrl -> Modelo : recalcularImportes(descPct, 0.0)
+Ctrl -> Vista : actualiza Tcarrito y lblTotalVenta
+
+Cajero -> Vista : Selecciona Tarjeta y presiona F12 Cobrar
+Vista -> Ctrl : registrarCobroVenta()
+Ctrl -> Ctrl : calcularComisionTarjeta(base, "Tarjeta")
+Ctrl -> Modelo : new Venta(...) y DetalleVenta(...)
+Ctrl -> BD : insertar("Ventas", ...) / insertar("DetalleVentas", ...)
+Ctrl -> BD : modificar("Productos", StockActual)
+Ctrl -> BD : insertar("MovimientosInventario", ...)
+BD --> Ctrl : Confirmación SQL OK
+Ctrl -> Vista : Muestra Ticket en txtTicketVenta
+
+Cajero -> Vista : Solicita Reporte F5 -> Exportar PDF
+Vista -> Ctrl : generarVistaPreviaReporte()
+Ctrl -> Rep : generarVistaPrevia(conexion, parametros)
+Rep -> BD : Consulta JDBC sobre DatosPuntoVenta.accdb
+BD --> Rep : ResultSet
+Rep --> Ctrl : JasperPrint
+Ctrl -> Vista : Muestra reporte y permite exportarPDF()
+@enduml

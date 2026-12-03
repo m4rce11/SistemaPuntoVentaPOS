@@ -1,0 +1,148 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+interface IEntidadPersistente {
+  +getIdentificador(): String
+  +getEstadoRegistro(): String
+  +aArregloSQL(): String[]
+}
+
+interface IGeneradorReporte {
+  +getNombreReporte(): String
+  +getRutaJrxml(): String
+  +generarVistaPrevia(...): JasperPrint
+  +exportarPdf(...): void
+}
+
+interface IServicioIA {
+  +generarReabastecimientoSugerido(): String
+  +generarAnalisisVentasYDemanda(): String
+  +generarResumenEjecutivoAutomatico(): String
+  +recomendarProductosParaCarrito(carrito): String
+}
+
+abstract class ConexionBD {
+  #conexion: Connection
+  +{abstract} conectar(): Connection
+  +getConexion(): Connection
+  +cerrarConexion(): void
+}
+
+class Conexion_Access {
+  +conectar(): Connection
+}
+
+class Conexion_SQL {
+  +conectar(): Connection
+}
+
+ConexionBD <|-- Conexion_Access
+ConexionBD <|-- Conexion_SQL
+
+abstract class EntidadCatalogo {
+  #id: String
+  #nombre: String
+  #descripcion: String
+  #estado: String
+  +estaActivo(): boolean
+}
+
+class Producto {
+  -codigoBarras: String
+  -precioCompra: String
+  -precioVenta: String
+  -tasaImpuesto: String
+  -stockActual: String
+  -stockMinimo: String
+  +tieneBajoStock(): boolean
+}
+
+class Categoria {
+  -pasillo: String
+}
+
+class Subcategoria {
+  -idCategoria: String
+}
+
+EntidadCatalogo ..|> IEntidadPersistente
+EntidadCatalogo <|-- Producto
+EntidadCatalogo <|-- Categoria
+EntidadCatalogo <|-- Subcategoria
+
+abstract class TransaccionComercial {
+  #folio: String
+  #fecha: String
+  #hora: String
+  #estado: String
+  +{abstract} calcularMontoTotal(): double
+}
+
+class Venta {
+  -cajero: String
+  -cliente: String
+  -metodoPago: String
+  -subtotal: String
+  -descuento: String
+  -impuestos: String
+  -total: String
+}
+
+class Devolucion {
+  -folioVenta: String
+  -tipoDevolucion: String
+  -motivo: String
+  -totalReembolsado: String
+}
+
+TransaccionComercial ..|> IEntidadPersistente
+TransaccionComercial <|-- Venta
+TransaccionComercial <|-- Devolucion
+
+class DetalleVenta
+class DetalleDevolucion
+class MovimientoInventario
+class UsuarioPOS {
+  -usuario: String
+  -rol: String
+  -permBajaProductos: String
+  -permEditarFondoCaja: String
+  +verificarClave(clave): boolean
+}
+
+DetalleVenta ..|> IEntidadPersistente
+DetalleDevolucion ..|> IEntidadPersistente
+MovimientoInventario ..|> IEntidadPersistente
+UsuarioPOS ..|> IEntidadPersistente
+
+abstract class ReporteJasperBase {
+  #nombreReporte: String
+  #rutaJrxml: String
+}
+
+class ReporteInventario
+class ReporteVentas
+class ReporteDevoluciones
+class ReporteResumenEjecutivo
+
+ReporteJasperBase ..|> IGeneradorReporte
+ReporteJasperBase <|-- ReporteInventario
+ReporteJasperBase <|-- ReporteVentas
+ReporteJasperBase <|-- ReporteDevoluciones
+ReporteJasperBase <|-- ReporteResumenEjecutivo
+
+class ServicioInteligenciaArtificial
+ServicioInteligenciaArtificial ..|> IServicioIA
+
+class GestorBaseDatosPOS
+class BaseDatos
+class ControladorPrincipal
+class Cvista
+
+ControladorPrincipal --> Cvista
+ControladorPrincipal --> GestorBaseDatosPOS
+ControladorPrincipal --> IServicioIA
+ControladorPrincipal --> IGeneradorReporte
+GestorBaseDatosPOS --> ConexionBD
+GestorBaseDatosPOS --> BaseDatos
+@enduml
