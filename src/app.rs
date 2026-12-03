@@ -535,7 +535,7 @@ impl eframe::App for PosApp {
                     .show(ctx, |ui| {
                         ui.label(RichText::new("Confirmación final requerida para salir").strong());
                         ui.add_space(4.0);
-                        ui.label("Al confirmar, se realizará un respaldo local completo de la base de datos (.db y .sql) y se cerrará el sistema.");
+                        ui.label("Al confirmar, se realizará un respaldo local completo de la base de datos Access (.accdb y .sql) y se cerrará el sistema.");
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             if ui.button("Sí, hacer backup y cerrar").clicked() {

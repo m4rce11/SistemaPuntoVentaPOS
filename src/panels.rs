@@ -19,7 +19,7 @@ pub fn render_setup(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                 .show(ui, |ui| {
                     ui.set_max_width(760.0);
                     ui.heading("⚙ CONFIGURACIÓN INICIAL DEL PUNTO DE VENTA (1RA VEZ)");
-                    ui.label("Estos datos se guardarán en SQLite y no se sobrescribirán al volver a abrir el programa.");
+                    ui.label("Estos datos se guardarán en Access (DatosPuntoVenta.accdb) y no se sobrescribirán al volver a abrir el programa.");
                     ui.separator();
 
                     egui::Grid::new("grid_setup_tienda").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
@@ -799,7 +799,7 @@ fn guardar_producto(app: &mut PosApp, es_edicion: bool) {
     }
     app.recargar_datos_bd();
     app.prod_codigo = app.generar_siguiente_codigo_producto();
-    app.mostrar_alerta("Producto Guardado", "Catálogo actualizado correctamente en SQLite.");
+    app.mostrar_alerta("Producto Guardado", "Catálogo actualizado correctamente en Access.");
 }
 
 // =========================================================================
@@ -1293,5 +1293,5 @@ fn guardar_usuario(app: &mut PosApp, es_edicion: bool) {
     }
     app.usr_clave.clear();
     app.recargar_datos_bd();
-    app.mostrar_alerta("Usuario Guardado", "Permisos y usuario guardados en SQLite.");
+    app.mostrar_alerta("Usuario Guardado", "Permisos y usuario guardados en Access.");
 }

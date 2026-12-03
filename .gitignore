@@ -1,8 +1,7 @@
 /target/
+*.laccdb
+*.ldb
 *.db
-*.db-journal
-*.db-wal
-*.db-shm
 /backups/
 /imagenes/
 /reportes_exportados/
