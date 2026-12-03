@@ -4,9 +4,11 @@ use crate::models::{
 };
 use chrono::Local;
 use odbc_api::{
-    buffers::TextRowSet, Connection, ConnectionOptions, Cursor, Environment, IntoParameter,
-    ResultSetMetadata,
+    buffers::{Indicator, TextRowSet},
+    parameter::VarWCharBox,
+    Connection, ConnectionOptions, Cursor, Environment, IntoParameter, ResultSetMetadata,
 };
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,6 +19,68 @@ pub const ARCHIVO_ACCDB: &str = "DatosPuntoVenta.accdb";
 const BATCH_SIZE: usize = 512;
 
 static ODBC_ENV: OnceLock<Environment> = OnceLock::new();
+
+struct CachedConn {
+    db_path: PathBuf,
+    conn: Connection<'static>,
+}
+
+thread_local! {
+    static CACHED_CONN: RefCell<Option<CachedConn>> = const { RefCell::new(None) };
+}
+
+pub fn cerrar_conexion_cacheada() {
+    CACHED_CONN.with(|cell| {
+        cell.borrow_mut().take();
+    });
+}
+
+fn con_conexion<T, F>(mut f: F) -> Result<T, String>
+where
+    F: FnMut(&Connection<'static>) -> Result<T, String>,
+{
+    let ruta = ruta_absoluta_accdb();
+    let res = CACHED_CONN.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let needs_new = match slot.as_ref() {
+            Some(c) => c.db_path != ruta,
+            None => true,
+        };
+        if needs_new {
+            *slot = None;
+            let conn = abrir_conexion()?;
+            *slot = Some(CachedConn {
+                db_path: ruta.clone(),
+                conn,
+            });
+        }
+        let conn = &slot.as_ref().unwrap().conn;
+        f(conn)
+    });
+
+    match res {
+        Ok(v) => Ok(v),
+        Err(first_err) => {
+            // Reintentar solo si parece desconexión ODBC (SQLSTATE 08xxx), no en errores de clave/validación
+            if first_err.contains("State: 08") {
+                cerrar_conexion_cacheada();
+                let conn = abrir_conexion()?;
+                let out = f(&conn);
+                if out.is_ok() {
+                    CACHED_CONN.with(|cell| {
+                        *cell.borrow_mut() = Some(CachedConn {
+                            db_path: ruta,
+                            conn,
+                        });
+                    });
+                }
+                out
+            } else {
+                Err(first_err)
+            }
+        }
+    }
+}
 
 fn env() -> Result<&'static Environment, String> {
     if let Some(e) = ODBC_ENV.get() {
@@ -74,6 +138,15 @@ pub fn abrir_conexion() -> Result<Connection<'static>, String> {
 fn tabla_existe(conn: &Connection<'_>, tabla: &str) -> bool {
     let sql = format!("SELECT COUNT(*) FROM {}", tabla);
     conn.execute(&sql, (), None).is_ok()
+}
+
+fn param_str(s: &str) -> VarWCharBox {
+    if s.is_empty() {
+        // Access ODBC rechaza ColumnSize = 0 (HY104); un buffer [0u16] con Indicator::Length(0) envía "" válido.
+        VarWCharBox::from_buffer(Box::new([0u16]), Indicator::Length(0))
+    } else {
+        s.into_parameter()
+    }
 }
 
 fn ejecutar_ddl(conn: &Connection<'_>, sql: &str) -> Result<(), String> {
@@ -177,8 +250,7 @@ pub struct TablasRecarga {
 
 #[allow(dead_code)]
 pub fn inicializar_base_datos() -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    inicializar_base_datos_conn(&conn)
+    con_conexion(|conn| inicializar_base_datos_conn(conn))
 }
 
 fn inicializar_base_datos_conn(conn: &Connection<'_>) -> Result<(), String> {
@@ -367,16 +439,19 @@ fn inicializar_base_datos_conn(conn: &Connection<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn cargar_config_mapa_conn(conn: &Connection<'_>) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    if let Ok(filas) = consultar_filas(conn, "SELECT Clave, Valor FROM ConfiguracionPOS") {
-        for r in filas {
-            if r.len() >= 2 {
-                map.insert(r[0].clone(), r[1].clone());
-            }
+fn cargar_config_mapa_res(conn: &Connection<'_>) -> Result<HashMap<String, String>, String> {
+    let filas = consultar_filas(conn, "SELECT Clave, Valor FROM ConfiguracionPOS")?;
+    let mut map = HashMap::with_capacity(filas.len());
+    for r in filas {
+        if r.len() >= 2 {
+            map.insert(r[0].clone(), r[1].clone());
         }
     }
-    map
+    Ok(map)
+}
+
+fn cargar_config_mapa_conn(conn: &Connection<'_>) -> HashMap<String, String> {
+    cargar_config_mapa_res(conn).unwrap_or_default()
 }
 
 fn sembrar_configuracion_por_defecto(conn: &Connection<'_>) -> Result<(), String> {
@@ -392,7 +467,7 @@ fn sembrar_configuracion_por_defecto(conn: &Connection<'_>) -> Result<(), String
         if !existentes.contains_key(k) {
             conn.execute(
                 "INSERT INTO ConfiguracionPOS (Clave, Valor) VALUES (?, ?)",
-                (&k.into_parameter(), &v.into_parameter()),
+                (&param_str(k), &param_str(v)),
                 None
             )
             .map_err(|e| format!("Error sembrando config {}: {}", k, e))?;
@@ -438,7 +513,7 @@ fn sembrar_categorias_y_subcategorias(conn: &Connection<'_>) -> Result<(), Strin
     for (id, nom, desc, pasillo) in categorias {
         conn.execute(
             "INSERT INTO Categorias (IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado) VALUES (?, ?, ?, ?, 'Activo')",
-            (&id.into_parameter(), &nom.into_parameter(), &desc.into_parameter(), &pasillo.into_parameter()),
+            (&param_str(id), &param_str(nom), &param_str(desc), &param_str(pasillo)),
             None
         )
         .map_err(|e| format!("Error insertando categoría {}: {}", id, e))?;
@@ -490,7 +565,7 @@ fn sembrar_categorias_y_subcategorias(conn: &Connection<'_>) -> Result<(), Strin
     for (id, id_cat, nom, desc) in subcategorias {
         conn.execute(
             "INSERT INTO Subcategorias (IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado) VALUES (?, ?, ?, ?, 'Activo')",
-            (&id.into_parameter(), &id_cat.into_parameter(), &nom.into_parameter(), &desc.into_parameter()),
+            (&param_str(id), &param_str(id_cat), &param_str(nom), &param_str(desc)),
             None
         )
         .map_err(|e| format!("Error insertando subcategoría {}: {}", id, e))?;
@@ -500,28 +575,28 @@ fn sembrar_categorias_y_subcategorias(conn: &Connection<'_>) -> Result<(), Strin
 
 #[allow(dead_code)]
 pub fn es_primera_ejecucion() -> bool {
-    let Ok(conn) = abrir_conexion() else {
-        return true;
-    };
-    let flag = obtener_configuracion_conn(&conn, "CONFIGURACION_INICIAL_COMPLETADA", "0");
-    if flag != "1" {
-        return true;
-    }
-    let admins: i64 = consultar_filas(
-        &conn,
-        "SELECT COUNT(*) FROM UsuariosPOS WHERE Rol='Administrador' AND Estado='Activo'",
-    )
-    .ok()
-    .and_then(|f| f.first().and_then(|r| r.first()).and_then(|s| s.trim().parse().ok()))
-    .unwrap_or(0);
-    admins == 0
+    con_conexion(|conn| {
+        let flag = obtener_configuracion_conn(conn, "CONFIGURACION_INICIAL_COMPLETADA", "0");
+        if flag != "1" {
+            return Ok(true);
+        }
+        let admins: i64 = consultar_filas(
+            conn,
+            "SELECT COUNT(*) FROM UsuariosPOS WHERE Rol='Administrador' AND Estado='Activo'",
+        )
+        .ok()
+        .and_then(|f| f.first().and_then(|r| r.first()).and_then(|s| s.trim().parse().ok()))
+        .unwrap_or(0);
+        Ok(admins == 0)
+    })
+    .unwrap_or(true)
 }
 
 #[allow(dead_code)]
 fn obtener_configuracion_conn(conn: &Connection<'_>, clave: &str, defecto: &str) -> String {
     let Ok(Some(mut cursor)) = conn.execute(
         "SELECT Valor FROM ConfiguracionPOS WHERE Clave = ?",
-        &clave.into_parameter(),
+        &param_str(clave),
             None,
     ) else {
         return defecto.to_string();
@@ -544,38 +619,109 @@ fn obtener_configuracion_conn(conn: &Connection<'_>, clave: &str, defecto: &str)
 
 #[allow(dead_code)]
 pub fn obtener_configuracion(clave: &str, defecto: &str) -> String {
-    match abrir_conexion() {
-        Ok(conn) => obtener_configuracion_conn(&conn, clave, defecto),
-        Err(_) => defecto.to_string(),
-    }
+    con_conexion(|conn| Ok(obtener_configuracion_conn(conn, clave, defecto)))
+        .unwrap_or_else(|_| defecto.to_string())
 }
 
 pub fn guardar_configuracion(clave: &str, valor: &str) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    let existe = consultar_filas(
-        &conn,
-        &format!("SELECT Clave FROM ConfiguracionPOS WHERE Clave = '{}'", clave.replace('\'', "''")),
-    )?;
-    if existe.is_empty() {
-        conn.execute(
-            "INSERT INTO ConfiguracionPOS (Clave, Valor) VALUES (?, ?)",
-            (&clave.into_parameter(), &valor.into_parameter()),
-            None
-        )
-        .map_err(|e| format!("Error insertando config: {}", e))?;
-    } else {
-        conn.execute(
-            "UPDATE ConfiguracionPOS SET Valor = ? WHERE Clave = ?",
-            (&valor.into_parameter(), &clave.into_parameter()),
-            None
-        )
-        .map_err(|e| format!("Error actualizando config: {}", e))?;
-    }
-    Ok(())
+    con_conexion(|conn| {
+        let existe = consultar_filas(
+            conn,
+            &format!("SELECT Clave FROM ConfiguracionPOS WHERE Clave = '{}'", clave.replace('\'', "''")),
+        )?;
+        if existe.is_empty() {
+            conn.execute(
+                "INSERT INTO ConfiguracionPOS (Clave, Valor) VALUES (?, ?)",
+                (&param_str(clave), &param_str(valor)),
+                None
+            )
+            .map_err(|e| format!("Error insertando config: {}", e))?;
+        } else {
+            conn.execute(
+                "UPDATE ConfiguracionPOS SET Valor = ? WHERE Clave = ?",
+                (&param_str(valor), &param_str(clave)),
+                None
+            )
+            .map_err(|e| format!("Error actualizando config: {}", e))?;
+        }
+        Ok(())
+    })
 }
 
 pub fn inicializar_y_cargar_inicio() -> SnapshotInicio {
-    let Ok(conn) = abrir_conexion() else {
+    let Ok(snap) = con_conexion(|conn| {
+        // Fast-path: si ConfiguracionPOS ya tiene las claves básicas y UsuariosPOS responde con columnas nuevas,
+        // evitamos los 12 probes DDL/COUNT(*) de verificación en cada arranque.
+        let mut cfg_opt = cargar_config_mapa_res(conn).ok();
+        let mut usr_opt = cargar_usuarios_conn_res(conn).ok();
+        let esquema_ok = cfg_opt
+            .as_ref()
+            .map(|m| m.contains_key("CONFIGURACION_INICIAL_COMPLETADA"))
+            .unwrap_or(false)
+            && usr_opt.is_some();
+
+        if !esquema_ok {
+            let _ = inicializar_base_datos_conn(conn);
+            cfg_opt = Some(cargar_config_mapa_conn(conn));
+            usr_opt = Some(cargar_usuarios_conn(conn));
+        }
+
+        let cfg = cfg_opt.unwrap_or_default();
+        let usuarios = usr_opt.unwrap_or_default();
+        let mut categorias = cargar_categorias_conn(conn);
+        if categorias.is_empty() {
+            let _ = sembrar_categorias_y_subcategorias(conn);
+            categorias = cargar_categorias_conn(conn);
+        }
+        let subcategorias = cargar_subcategorias_conn(conn);
+        let productos = cargar_productos_conn(conn);
+        let movimientos = cargar_movimientos_conn(conn);
+        let ventas = cargar_ventas_conn(conn);
+        let detalles_venta = cargar_detalles_venta_conn(conn);
+        let devoluciones = cargar_devoluciones_conn(conn);
+
+        let paleta_clave = cfg
+            .get("PALETA_COLORES")
+            .cloned()
+            .unwrap_or_else(|| "ELEVENTA_AZUL".to_string());
+        let nombre_tienda = cfg
+            .get("NOMBRE_NEGOCIO")
+            .cloned()
+            .unwrap_or_else(|| "Minisúper y Abarrotes 'El Progreso'".to_string());
+        let fondo_caja_inicial = cfg
+            .get("FONDO_CAJA_INICIAL")
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(500.0)
+            .max(0.0);
+        let comision_tarjeta_pct = cfg
+            .get("COMISION_TARJETA_PCT")
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(0.0)
+            .max(0.0);
+        let flag_ok = cfg
+            .get("CONFIGURACION_INICIAL_COMPLETADA")
+            .map(|s| s == "1")
+            .unwrap_or(false);
+        let tiene_admin = usuarios
+            .iter()
+            .any(|u| u.es_administrador() && u.esta_activo());
+
+        Ok(SnapshotInicio {
+            categorias,
+            subcategorias,
+            productos,
+            movimientos,
+            ventas,
+            detalles_venta,
+            devoluciones,
+            usuarios,
+            paleta_clave,
+            nombre_tienda,
+            fondo_caja_inicial,
+            comision_tarjeta_pct,
+            es_primera_ejecucion: !flag_ok || !tiene_admin,
+        })
+    }) else {
         return SnapshotInicio {
             categorias: vec![],
             subcategorias: vec![],
@@ -592,78 +738,61 @@ pub fn inicializar_y_cargar_inicio() -> SnapshotInicio {
             es_primera_ejecucion: true,
         };
     };
-    let _ = inicializar_base_datos_conn(&conn);
-    let cfg = cargar_config_mapa_conn(&conn);
-    let categorias = cargar_categorias_conn(&conn);
-    let subcategorias = cargar_subcategorias_conn(&conn);
-    let productos = cargar_productos_conn(&conn);
-    let movimientos = cargar_movimientos_conn(&conn);
-    let ventas = cargar_ventas_conn(&conn);
-    let detalles_venta = cargar_detalles_venta_conn(&conn);
-    let devoluciones = cargar_devoluciones_conn(&conn);
-    let usuarios = cargar_usuarios_conn(&conn);
-
-    let paleta_clave = cfg
-        .get("PALETA_COLORES")
-        .cloned()
-        .unwrap_or_else(|| "ELEVENTA_AZUL".to_string());
-    let nombre_tienda = cfg
-        .get("NOMBRE_NEGOCIO")
-        .cloned()
-        .unwrap_or_else(|| "Minisúper y Abarrotes 'El Progreso'".to_string());
-    let fondo_caja_inicial = cfg
-        .get("FONDO_CAJA_INICIAL")
-        .and_then(|s| s.trim().parse::<f64>().ok())
-        .unwrap_or(500.0)
-        .max(0.0);
-    let comision_tarjeta_pct = cfg
-        .get("COMISION_TARJETA_PCT")
-        .and_then(|s| s.trim().parse::<f64>().ok())
-        .unwrap_or(0.0)
-        .max(0.0);
-    let flag_ok = cfg
-        .get("CONFIGURACION_INICIAL_COMPLETADA")
-        .map(|s| s == "1")
-        .unwrap_or(false);
-    let tiene_admin = usuarios
-        .iter()
-        .any(|u| u.es_administrador() && u.esta_activo());
-
-    SnapshotInicio {
-        categorias,
-        subcategorias,
-        productos,
-        movimientos,
-        ventas,
-        detalles_venta,
-        devoluciones,
-        usuarios,
-        paleta_clave,
-        nombre_tienda,
-        fondo_caja_inicial,
-        comision_tarjeta_pct,
-        es_primera_ejecucion: !flag_ok || !tiene_admin,
-    }
+    snap
 }
 
 pub fn cargar_tablas_recarga() -> Option<TablasRecarga> {
-    let conn = abrir_conexion().ok()?;
-    Some(TablasRecarga {
-        categorias: cargar_categorias_conn(&conn),
-        subcategorias: cargar_subcategorias_conn(&conn),
-        productos: cargar_productos_conn(&conn),
-        movimientos: cargar_movimientos_conn(&conn),
-        ventas: cargar_ventas_conn(&conn),
-        detalles_venta: cargar_detalles_venta_conn(&conn),
-        devoluciones: cargar_devoluciones_conn(&conn),
-        usuarios: cargar_usuarios_conn(&conn),
+    con_conexion(|conn| {
+        Ok(TablasRecarga {
+            categorias: cargar_categorias_conn(conn),
+            subcategorias: cargar_subcategorias_conn(conn),
+            productos: cargar_productos_conn(conn),
+            movimientos: cargar_movimientos_conn(conn),
+            ventas: cargar_ventas_conn(conn),
+            detalles_venta: cargar_detalles_venta_conn(conn),
+            devoluciones: cargar_devoluciones_conn(conn),
+            usuarios: cargar_usuarios_conn(conn),
+        })
     })
+    .ok()
+}
+
+pub fn cargar_productos_y_movimientos() -> Option<(Vec<Producto>, Vec<MovimientoInventario>)> {
+    con_conexion(|conn| Ok((cargar_productos_conn(conn), cargar_movimientos_conn(conn)))).ok()
+}
+
+pub fn cargar_ventas_recarga() -> Option<(Vec<Venta>, Vec<DetalleVenta>, Vec<Producto>, Vec<MovimientoInventario>)> {
+    con_conexion(|conn| {
+        Ok((
+            cargar_ventas_conn(conn),
+            cargar_detalles_venta_conn(conn),
+            cargar_productos_conn(conn),
+            cargar_movimientos_conn(conn),
+        ))
+    })
+    .ok()
+}
+
+pub fn cargar_devoluciones_recarga() -> Option<(Vec<Devolucion>, Vec<Venta>, Vec<DetalleVenta>, Vec<Producto>, Vec<MovimientoInventario>)> {
+    con_conexion(|conn| {
+        Ok((
+            cargar_devoluciones_conn(conn),
+            cargar_ventas_conn(conn),
+            cargar_detalles_venta_conn(conn),
+            cargar_productos_conn(conn),
+            cargar_movimientos_conn(conn),
+        ))
+    })
+    .ok()
+}
+
+pub fn cargar_categorias_y_subcategorias() -> Option<(Vec<Categoria>, Vec<Subcategoria>)> {
+    con_conexion(|conn| Ok((cargar_categorias_conn(conn), cargar_subcategorias_conn(conn)))).ok()
 }
 
 #[allow(dead_code)]
 pub fn cargar_categorias() -> Vec<Categoria> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_categorias_conn(&conn)
+    con_conexion(|conn| Ok(cargar_categorias_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_categorias_conn(conn: &Connection<'_>) -> Vec<Categoria> {
@@ -683,8 +812,7 @@ fn cargar_categorias_conn(conn: &Connection<'_>) -> Vec<Categoria> {
 
 #[allow(dead_code)]
 pub fn cargar_subcategorias() -> Vec<Subcategoria> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_subcategorias_conn(&conn)
+    con_conexion(|conn| Ok(cargar_subcategorias_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_subcategorias_conn(conn: &Connection<'_>) -> Vec<Subcategoria> {
@@ -704,8 +832,7 @@ fn cargar_subcategorias_conn(conn: &Connection<'_>) -> Vec<Subcategoria> {
 
 #[allow(dead_code)]
 pub fn cargar_productos() -> Vec<Producto> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_productos_conn(&conn)
+    con_conexion(|conn| Ok(cargar_productos_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_productos_conn(conn: &Connection<'_>) -> Vec<Producto> {
@@ -739,8 +866,7 @@ fn cargar_productos_conn(conn: &Connection<'_>) -> Vec<Producto> {
 
 #[allow(dead_code)]
 pub fn cargar_movimientos() -> Vec<MovimientoInventario> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_movimientos_conn(&conn)
+    con_conexion(|conn| Ok(cargar_movimientos_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_movimientos_conn(conn: &Connection<'_>) -> Vec<MovimientoInventario> {
@@ -769,8 +895,7 @@ fn cargar_movimientos_conn(conn: &Connection<'_>) -> Vec<MovimientoInventario> {
 
 #[allow(dead_code)]
 pub fn cargar_ventas() -> Vec<Venta> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_ventas_conn(&conn)
+    con_conexion(|conn| Ok(cargar_ventas_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_ventas_conn(conn: &Connection<'_>) -> Vec<Venta> {
@@ -802,8 +927,7 @@ fn cargar_ventas_conn(conn: &Connection<'_>) -> Vec<Venta> {
 
 #[allow(dead_code)]
 pub fn cargar_detalles_venta() -> Vec<DetalleVenta> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_detalles_venta_conn(&conn)
+    con_conexion(|conn| Ok(cargar_detalles_venta_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_detalles_venta_conn(conn: &Connection<'_>) -> Vec<DetalleVenta> {
@@ -832,8 +956,7 @@ fn cargar_detalles_venta_conn(conn: &Connection<'_>) -> Vec<DetalleVenta> {
 
 #[allow(dead_code)]
 pub fn cargar_devoluciones() -> Vec<Devolucion> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_devoluciones_conn(&conn)
+    con_conexion(|conn| Ok(cargar_devoluciones_conn(conn))).unwrap_or_default()
 }
 
 fn cargar_devoluciones_conn(conn: &Connection<'_>) -> Vec<Devolucion> {
@@ -869,20 +992,19 @@ fn perm_str(b: bool) -> &'static str {
 }
 
 pub fn cargar_usuarios() -> Vec<UsuarioPOS> {
-    let Ok(conn) = abrir_conexion() else { return vec![]; };
-    cargar_usuarios_conn(&conn)
+    con_conexion(|conn| Ok(cargar_usuarios_conn(conn))).unwrap_or_default()
 }
 
-fn cargar_usuarios_conn(conn: &Connection<'_>) -> Vec<UsuarioPOS> {
-    let Ok(filas) = consultar_filas(
+fn cargar_usuarios_conn_res(conn: &Connection<'_>) -> Result<Vec<UsuarioPOS>, String> {
+    let filas = consultar_filas(
         conn,
         "SELECT IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol,
                 PermVentas, PermDescuento, PermProductos, PermInventario,
                 PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin,
                 PermBajaProductos, PermEditarFondoCaja, Estado
          FROM UsuariosPOS ORDER BY IdUsuario",
-    ) else { return vec![]; };
-    filas
+    )?;
+    Ok(filas
         .into_iter()
         .filter(|r| r.len() >= 17)
         .map(|r| UsuarioPOS {
@@ -904,17 +1026,22 @@ fn cargar_usuarios_conn(conn: &Connection<'_>) -> Vec<UsuarioPOS> {
             perm_editar_fondo_caja: es_perm(&r[15]),
             estado: r[16].clone(),
         })
-        .collect()
+        .collect())
+}
+
+fn cargar_usuarios_conn(conn: &Connection<'_>) -> Vec<UsuarioPOS> {
+    cargar_usuarios_conn_res(conn).unwrap_or_default()
 }
 
 pub fn guardar_setup_inicial(usuarios: &[UsuarioPOS]) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute("DELETE FROM UsuariosPOS", (), None)
-        .map_err(|e| format!("Error limpiando UsuariosPOS: {}", e))?;
-    for u in usuarios {
-        insertar_usuario_conn(&conn, u)?;
-    }
-    Ok(())
+    con_conexion(|conn| {
+        conn.execute("DELETE FROM UsuariosPOS", (), None)
+            .map_err(|e| format!("Error limpiando UsuariosPOS: {}", e))?;
+        for u in usuarios {
+            insertar_usuario_conn(conn, u)?;
+        }
+        Ok(())
+    })
 }
 
 fn insertar_usuario_conn(conn: &Connection<'_>, u: &UsuarioPOS) -> Result<(), String> {
@@ -926,23 +1053,23 @@ fn insertar_usuario_conn(conn: &Connection<'_>, u: &UsuarioPOS) -> Result<(), St
             PermBajaProductos, PermEditarFondoCaja, Estado
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            &u.id_usuario.as_str().into_parameter(),
-            &u.usuario.as_str().into_parameter(),
-            &u.nombre_completo.as_str().into_parameter(),
-            &u.clave_hash.as_str().into_parameter(),
-            &u.rol.as_str().into_parameter(),
-            &perm_str(u.perm_ventas).into_parameter(),
-            &perm_str(u.perm_descuento).into_parameter(),
-            &perm_str(u.perm_productos).into_parameter(),
-            &perm_str(u.perm_inventario).into_parameter(),
-            &perm_str(u.perm_devoluciones).into_parameter(),
-            &perm_str(u.perm_reportes).into_parameter(),
-            &perm_str(u.perm_ia).into_parameter(),
-            &perm_str(u.perm_corte).into_parameter(),
-            &perm_str(u.perm_admin).into_parameter(),
-            &perm_str(u.perm_baja_productos).into_parameter(),
-            &perm_str(u.perm_editar_fondo_caja).into_parameter(),
-            &u.estado.as_str().into_parameter(),
+            &param_str(&u.id_usuario),
+            &param_str(&u.usuario),
+            &param_str(&u.nombre_completo),
+            &param_str(&u.clave_hash),
+            &param_str(&u.rol),
+            &param_str(perm_str(u.perm_ventas)),
+            &param_str(perm_str(u.perm_descuento)),
+            &param_str(perm_str(u.perm_productos)),
+            &param_str(perm_str(u.perm_inventario)),
+            &param_str(perm_str(u.perm_devoluciones)),
+            &param_str(perm_str(u.perm_reportes)),
+            &param_str(perm_str(u.perm_ia)),
+            &param_str(perm_str(u.perm_corte)),
+            &param_str(perm_str(u.perm_admin)),
+            &param_str(perm_str(u.perm_baja_productos)),
+            &param_str(perm_str(u.perm_editar_fondo_caja)),
+            &param_str(&u.estado),
         ),
             None,)
     .map(|_| ())
@@ -950,181 +1077,191 @@ fn insertar_usuario_conn(conn: &Connection<'_>, u: &UsuarioPOS) -> Result<(), St
 }
 
 pub fn insertar_usuario(u: &UsuarioPOS) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    insertar_usuario_conn(&conn, u)
+    con_conexion(|conn| insertar_usuario_conn(conn, u))
 }
 
 pub fn actualizar_usuario(u: &UsuarioPOS) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "UPDATE UsuariosPOS SET
-            Usuario=?, NombreCompleto=?, ClaveHash=?, Rol=?,
-            PermVentas=?, PermDescuento=?, PermProductos=?, PermInventario=?,
-            PermDevoluciones=?, PermReportes=?, PermIA=?, PermCorte=?, PermAdmin=?,
-            PermBajaProductos=?, PermEditarFondoCaja=?, Estado=?
-         WHERE IdUsuario=?",
-        (
-            &u.usuario.as_str().into_parameter(),
-            &u.nombre_completo.as_str().into_parameter(),
-            &u.clave_hash.as_str().into_parameter(),
-            &u.rol.as_str().into_parameter(),
-            &perm_str(u.perm_ventas).into_parameter(),
-            &perm_str(u.perm_descuento).into_parameter(),
-            &perm_str(u.perm_productos).into_parameter(),
-            &perm_str(u.perm_inventario).into_parameter(),
-            &perm_str(u.perm_devoluciones).into_parameter(),
-            &perm_str(u.perm_reportes).into_parameter(),
-            &perm_str(u.perm_ia).into_parameter(),
-            &perm_str(u.perm_corte).into_parameter(),
-            &perm_str(u.perm_admin).into_parameter(),
-            &perm_str(u.perm_baja_productos).into_parameter(),
-            &perm_str(u.perm_editar_fondo_caja).into_parameter(),
-            &u.estado.as_str().into_parameter(),
-            &u.id_usuario.as_str().into_parameter(),
-        ),
-            None,)
-    .map(|_| ())
-    .map_err(|e| format!("Error actualizando usuario: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "UPDATE UsuariosPOS SET
+                Usuario=?, NombreCompleto=?, ClaveHash=?, Rol=?,
+                PermVentas=?, PermDescuento=?, PermProductos=?, PermInventario=?,
+                PermDevoluciones=?, PermReportes=?, PermIA=?, PermCorte=?, PermAdmin=?,
+                PermBajaProductos=?, PermEditarFondoCaja=?, Estado=?
+             WHERE IdUsuario=?",
+            (
+                &param_str(&u.usuario),
+                &param_str(&u.nombre_completo),
+                &param_str(&u.clave_hash),
+                &param_str(&u.rol),
+                &param_str(perm_str(u.perm_ventas)),
+                &param_str(perm_str(u.perm_descuento)),
+                &param_str(perm_str(u.perm_productos)),
+                &param_str(perm_str(u.perm_inventario)),
+                &param_str(perm_str(u.perm_devoluciones)),
+                &param_str(perm_str(u.perm_reportes)),
+                &param_str(perm_str(u.perm_ia)),
+                &param_str(perm_str(u.perm_corte)),
+                &param_str(perm_str(u.perm_admin)),
+                &param_str(perm_str(u.perm_baja_productos)),
+                &param_str(perm_str(u.perm_editar_fondo_caja)),
+                &param_str(&u.estado),
+                &param_str(&u.id_usuario),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error actualizando usuario: {}", e))
+    })
 }
 
 pub fn insertar_categoria(c: &Categoria) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "INSERT INTO Categorias (IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado) VALUES (?, ?, ?, ?, ?)",
-        (
-            &c.id_categoria.as_str().into_parameter(),
-            &c.nombre_categoria.as_str().into_parameter(),
-            &c.descripcion.as_str().into_parameter(),
-            &c.pasillo.as_str().into_parameter(),
-            &c.estado.as_str().into_parameter(),
-        ),
-        None,
-    )
-    .map(|_| ())
-    .map_err(|e| format!("Error insertando categoría: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "INSERT INTO Categorias (IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado) VALUES (?, ?, ?, ?, ?)",
+            (
+                &param_str(&c.id_categoria),
+                &param_str(&c.nombre_categoria),
+                &param_str(&c.descripcion),
+                &param_str(&c.pasillo),
+                &param_str(&c.estado),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error insertando categoría: {}", e))
+    })
 }
 
 pub fn actualizar_categoria(c: &Categoria) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "UPDATE Categorias SET NombreCategoria=?, Descripcion=?, Pasillo=?, Estado=? WHERE IdCategoria=?",
-        (
-            &c.nombre_categoria.as_str().into_parameter(),
-            &c.descripcion.as_str().into_parameter(),
-            &c.pasillo.as_str().into_parameter(),
-            &c.estado.as_str().into_parameter(),
-            &c.id_categoria.as_str().into_parameter(),
-        ),
-        None,
-    )
-    .map(|_| ())
-    .map_err(|e| format!("Error actualizando categoría: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "UPDATE Categorias SET NombreCategoria=?, Descripcion=?, Pasillo=?, Estado=? WHERE IdCategoria=?",
+            (
+                &param_str(&c.nombre_categoria),
+                &param_str(&c.descripcion),
+                &param_str(&c.pasillo),
+                &param_str(&c.estado),
+                &param_str(&c.id_categoria),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error actualizando categoría: {}", e))
+    })
 }
 
 pub fn insertar_subcategoria(s: &Subcategoria) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "INSERT INTO Subcategorias (IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado) VALUES (?, ?, ?, ?, ?)",
-        (
-            &s.id_subcategoria.as_str().into_parameter(),
-            &s.id_categoria.as_str().into_parameter(),
-            &s.nombre_subcategoria.as_str().into_parameter(),
-            &s.descripcion.as_str().into_parameter(),
-            &s.estado.as_str().into_parameter(),
-        ),
-        None,
-    )
-    .map(|_| ())
-    .map_err(|e| format!("Error insertando subcategoría: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "INSERT INTO Subcategorias (IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado) VALUES (?, ?, ?, ?, ?)",
+            (
+                &param_str(&s.id_subcategoria),
+                &param_str(&s.id_categoria),
+                &param_str(&s.nombre_subcategoria),
+                &param_str(&s.descripcion),
+                &param_str(&s.estado),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error insertando subcategoría: {}", e))
+    })
 }
 
 pub fn actualizar_subcategoria(s: &Subcategoria) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "UPDATE Subcategorias SET IdCategoria=?, NombreSubcategoria=?, Descripcion=?, Estado=? WHERE IdSubcategoria=?",
-        (
-            &s.id_categoria.as_str().into_parameter(),
-            &s.nombre_subcategoria.as_str().into_parameter(),
-            &s.descripcion.as_str().into_parameter(),
-            &s.estado.as_str().into_parameter(),
-            &s.id_subcategoria.as_str().into_parameter(),
-        ),
-        None,
-    )
-    .map(|_| ())
-    .map_err(|e| format!("Error actualizando subcategoría: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "UPDATE Subcategorias SET IdCategoria=?, NombreSubcategoria=?, Descripcion=?, Estado=? WHERE IdSubcategoria=?",
+            (
+                &param_str(&s.id_categoria),
+                &param_str(&s.nombre_subcategoria),
+                &param_str(&s.descripcion),
+                &param_str(&s.estado),
+                &param_str(&s.id_subcategoria),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error actualizando subcategoría: {}", e))
+    })
 }
 
 pub fn insertar_producto(p: &Producto, mov: Option<&MovimientoInventario>) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "INSERT INTO Productos (
-            CodigoProducto, CodigoBarras, Nombre, Descripcion, IdCategoria, IdSubcategoria,
-            UnidadMedida, PrecioCompra, PrecioVenta, TasaImpuesto, StockActual, StockMinimo, RutaImagen, Estado
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            &p.codigo_producto.as_str().into_parameter(),
-            &p.codigo_barras.as_str().into_parameter(),
-            &p.nombre.as_str().into_parameter(),
-            &p.descripcion.as_str().into_parameter(),
-            &p.id_categoria.as_str().into_parameter(),
-            &p.id_subcategoria.as_str().into_parameter(),
-            &p.unidad_medida.as_str().into_parameter(),
-            &p.precio_compra.into_parameter(),
-            &p.precio_venta.into_parameter(),
-            &p.tasa_impuesto.into_parameter(),
-            &p.stock_actual.into_parameter(),
-            &p.stock_minimo.into_parameter(),
-            &p.ruta_imagen.as_str().into_parameter(),
-            &p.estado.as_str().into_parameter(),
-        ),
-            None,)
-    .map_err(|e| format!("Error insertando producto: {}", e))?;
+    con_conexion(|conn| {
+        conn.execute(
+            "INSERT INTO Productos (
+                CodigoProducto, CodigoBarras, Nombre, Descripcion, IdCategoria, IdSubcategoria,
+                UnidadMedida, PrecioCompra, PrecioVenta, TasaImpuesto, StockActual, StockMinimo, RutaImagen, Estado
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                &param_str(&p.codigo_producto),
+                &param_str(&p.codigo_barras),
+                &param_str(&p.nombre),
+                &param_str(&p.descripcion),
+                &param_str(&p.id_categoria),
+                &param_str(&p.id_subcategoria),
+                &param_str(&p.unidad_medida),
+                &p.precio_compra.into_parameter(),
+                &p.precio_venta.into_parameter(),
+                &p.tasa_impuesto.into_parameter(),
+                &p.stock_actual.into_parameter(),
+                &p.stock_minimo.into_parameter(),
+                &param_str(&p.ruta_imagen),
+                &param_str(&p.estado),
+            ),
+            None,
+        )
+        .map_err(|e| format!("Error insertando producto: {}", e))?;
 
-    if let Some(m) = mov {
-        insertar_movimiento_conn(&conn, m)?;
-    }
-    Ok(())
+        if let Some(m) = mov {
+            insertar_movimiento_conn(conn, m)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn actualizar_producto(p: &Producto) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "UPDATE Productos SET
-            CodigoBarras=?, Nombre=?, Descripcion=?, IdCategoria=?, IdSubcategoria=?,
-            UnidadMedida=?, PrecioCompra=?, PrecioVenta=?, TasaImpuesto=?,
-            StockActual=?, StockMinimo=?, RutaImagen=?, Estado=?
-         WHERE CodigoProducto=?",
-        (
-            &p.codigo_barras.as_str().into_parameter(),
-            &p.nombre.as_str().into_parameter(),
-            &p.descripcion.as_str().into_parameter(),
-            &p.id_categoria.as_str().into_parameter(),
-            &p.id_subcategoria.as_str().into_parameter(),
-            &p.unidad_medida.as_str().into_parameter(),
-            &p.precio_compra.into_parameter(),
-            &p.precio_venta.into_parameter(),
-            &p.tasa_impuesto.into_parameter(),
-            &p.stock_actual.into_parameter(),
-            &p.stock_minimo.into_parameter(),
-            &p.ruta_imagen.as_str().into_parameter(),
-            &p.estado.as_str().into_parameter(),
-            &p.codigo_producto.as_str().into_parameter(),
-        ),
-            None,)
-    .map(|_| ())
-    .map_err(|e| format!("Error actualizando producto: {}", e))
+    con_conexion(|conn| {
+        conn.execute(
+            "UPDATE Productos SET
+                CodigoBarras=?, Nombre=?, Descripcion=?, IdCategoria=?, IdSubcategoria=?,
+                UnidadMedida=?, PrecioCompra=?, PrecioVenta=?, TasaImpuesto=?,
+                StockActual=?, StockMinimo=?, RutaImagen=?, Estado=?
+             WHERE CodigoProducto=?",
+            (
+                &param_str(&p.codigo_barras),
+                &param_str(&p.nombre),
+                &param_str(&p.descripcion),
+                &param_str(&p.id_categoria),
+                &param_str(&p.id_subcategoria),
+                &param_str(&p.unidad_medida),
+                &p.precio_compra.into_parameter(),
+                &p.precio_venta.into_parameter(),
+                &p.tasa_impuesto.into_parameter(),
+                &p.stock_actual.into_parameter(),
+                &p.stock_minimo.into_parameter(),
+                &param_str(&p.ruta_imagen),
+                &param_str(&p.estado),
+                &param_str(&p.codigo_producto),
+            ),
+            None,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("Error actualizando producto: {}", e))
+    })
 }
 
 pub fn registrar_movimiento_stock(codigo_producto: &str, nuevo_stock: i32, mov: &MovimientoInventario) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "UPDATE Productos SET StockActual = ? WHERE CodigoProducto = ?",
-        (&nuevo_stock.into_parameter(), &codigo_producto.into_parameter()),
-        None
-    )
-    .map_err(|e| format!("Error actualizando stock: {}", e))?;
-    insertar_movimiento_conn(&conn, mov)
+    con_conexion(|conn| {
+        conn.execute(
+            "UPDATE Productos SET StockActual = ? WHERE CodigoProducto = ?",
+            (&nuevo_stock.into_parameter(), &param_str(codigo_producto)),
+            None,
+        )
+        .map_err(|e| format!("Error actualizando stock: {}", e))?;
+        insertar_movimiento_conn(conn, mov)
+    })
 }
 
 fn insertar_movimiento_conn(conn: &Connection<'_>, m: &MovimientoInventario) -> Result<(), String> {
@@ -1133,16 +1270,16 @@ fn insertar_movimiento_conn(conn: &Connection<'_>, m: &MovimientoInventario) -> 
             IdMovimiento, CodigoProducto, TipoMovimiento, Cantidad, StockAnterior, StockNuevo, Motivo, Fecha, Hora, Responsable
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            &m.id_movimiento.as_str().into_parameter(),
-            &m.codigo_producto.as_str().into_parameter(),
-            &m.tipo_movimiento.as_str().into_parameter(),
+            &param_str(&m.id_movimiento),
+            &param_str(&m.codigo_producto),
+            &param_str(&m.tipo_movimiento),
             &m.cantidad.into_parameter(),
             &m.stock_anterior.into_parameter(),
             &m.stock_nuevo.into_parameter(),
-            &m.motivo.as_str().into_parameter(),
-            &m.fecha.as_str().into_parameter(),
-            &m.hora.as_str().into_parameter(),
-            &m.responsable.as_str().into_parameter(),
+            &param_str(&m.motivo),
+            &param_str(&m.fecha),
+            &param_str(&m.hora),
+            &param_str(&m.responsable),
         ),
             None,)
     .map(|_| ())
@@ -1154,61 +1291,64 @@ pub fn registrar_venta_completa(
     detalles: &[DetalleVenta],
     movimientos: &[MovimientoInventario],
 ) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "INSERT INTO Ventas (
-            FolioVenta, Fecha, Hora, Cajero, Cliente, MetodoPago, Subtotal, Descuento, Impuestos, Total, PagoRecibido, Cambio, Estado
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            &venta.folio_venta.as_str().into_parameter(),
-            &venta.fecha.as_str().into_parameter(),
-            &venta.hora.as_str().into_parameter(),
-            &venta.cajero.as_str().into_parameter(),
-            &venta.cliente.as_str().into_parameter(),
-            &venta.metodo_pago.as_str().into_parameter(),
-            &venta.subtotal.into_parameter(),
-            &venta.descuento.into_parameter(),
-            &venta.impuestos.into_parameter(),
-            &venta.total.into_parameter(),
-            &venta.pago_recibido.into_parameter(),
-            &venta.cambio.into_parameter(),
-            &venta.estado.as_str().into_parameter(),
-        ),
-            None,)
-    .map_err(|e| format!("Error insertando venta: {}", e))?;
-
-    for d in detalles {
+    con_conexion(|conn| {
         conn.execute(
-            "INSERT INTO DetalleVentas (
-                IdDetalleVenta, FolioVenta, CodigoProducto, NombreProducto, Cantidad, PrecioUnitario, DescuentoLinea, ImpuestoLinea, ImporteLinea, CantidadDevuelta
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO Ventas (
+                FolioVenta, Fecha, Hora, Cajero, Cliente, MetodoPago, Subtotal, Descuento, Impuestos, Total, PagoRecibido, Cambio, Estado
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                &d.id_detalle_venta.as_str().into_parameter(),
-                &d.folio_venta.as_str().into_parameter(),
-                &d.codigo_producto.as_str().into_parameter(),
-                &d.nombre_producto.as_str().into_parameter(),
-                &d.cantidad.into_parameter(),
-                &d.precio_unitario.into_parameter(),
-                &d.descuento_linea.into_parameter(),
-                &d.impuesto_linea.into_parameter(),
-                &d.importe_linea.into_parameter(),
-                &d.cantidad_devuelta.into_parameter(),
+                &param_str(&venta.folio_venta),
+                &param_str(&venta.fecha),
+                &param_str(&venta.hora),
+                &param_str(&venta.cajero),
+                &param_str(&venta.cliente),
+                &param_str(&venta.metodo_pago),
+                &venta.subtotal.into_parameter(),
+                &venta.descuento.into_parameter(),
+                &venta.impuestos.into_parameter(),
+                &venta.total.into_parameter(),
+                &venta.pago_recibido.into_parameter(),
+                &venta.cambio.into_parameter(),
+                &param_str(&venta.estado),
             ),
-                None,)
-        .map_err(|e| format!("Error insertando detalle venta: {}", e))?;
-
-        conn.execute(
-            "UPDATE Productos SET StockActual = IIF(StockActual - ? > 0, StockActual - ?, 0) WHERE CodigoProducto = ?",
-            (&d.cantidad.into_parameter(), &d.cantidad.into_parameter(), &d.codigo_producto.as_str().into_parameter()),
-            None
+            None,
         )
-        .map_err(|e| format!("Error descontando stock: {}", e))?;
-    }
+        .map_err(|e| format!("Error insertando venta: {}", e))?;
 
-    for m in movimientos {
-        insertar_movimiento_conn(&conn, m)?;
-    }
-    Ok(())
+        for d in detalles {
+            conn.execute(
+                "INSERT INTO DetalleVentas (
+                    IdDetalleVenta, FolioVenta, CodigoProducto, NombreProducto, Cantidad, PrecioUnitario, DescuentoLinea, ImpuestoLinea, ImporteLinea, CantidadDevuelta
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    &param_str(&d.id_detalle_venta),
+                    &param_str(&d.folio_venta),
+                    &param_str(&d.codigo_producto),
+                    &param_str(&d.nombre_producto),
+                    &d.cantidad.into_parameter(),
+                    &d.precio_unitario.into_parameter(),
+                    &d.descuento_linea.into_parameter(),
+                    &d.impuesto_linea.into_parameter(),
+                    &d.importe_linea.into_parameter(),
+                    &d.cantidad_devuelta.into_parameter(),
+                ),
+                None,
+            )
+            .map_err(|e| format!("Error insertando detalle venta: {}", e))?;
+
+            conn.execute(
+                "UPDATE Productos SET StockActual = IIF(StockActual - ? > 0, StockActual - ?, 0) WHERE CodigoProducto = ?",
+                (&d.cantidad.into_parameter(), &d.cantidad.into_parameter(), &param_str(&d.codigo_producto)),
+                None,
+            )
+            .map_err(|e| format!("Error descontando stock: {}", e))?;
+        }
+
+        for m in movimientos {
+            insertar_movimiento_conn(conn, m)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn registrar_devolucion_completa(
@@ -1217,68 +1357,71 @@ pub fn registrar_devolucion_completa(
     movimientos: &[MovimientoInventario],
     nuevo_estado_venta: &str,
 ) -> Result<(), String> {
-    let conn = abrir_conexion()?;
-    conn.execute(
-        "INSERT INTO Devoluciones (
-            FolioDevolucion, FolioVenta, Fecha, Hora, TipoDevolucion, Motivo, TotalReembolsado, AutorizadoPor, Estado
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            &dev.folio_devolucion.as_str().into_parameter(),
-            &dev.folio_venta.as_str().into_parameter(),
-            &dev.fecha.as_str().into_parameter(),
-            &dev.hora.as_str().into_parameter(),
-            &dev.tipo_devolucion.as_str().into_parameter(),
-            &dev.motivo.as_str().into_parameter(),
-            &dev.total_reembolsado.into_parameter(),
-            &dev.autorizado_por.as_str().into_parameter(),
-            &dev.estado.as_str().into_parameter(),
-        ),
-            None,)
-    .map_err(|e| format!("Error insertando devolución: {}", e))?;
-
-    for dd in detalles_dev {
+    con_conexion(|conn| {
         conn.execute(
-            "INSERT INTO DetalleDevoluciones (
-                IdDetalleDevolucion, FolioDevolucion, CodigoProducto, NombreProducto, CantidadDevuelta, PrecioUnitario, MontoReembolsado
-             ) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO Devoluciones (
+                FolioDevolucion, FolioVenta, Fecha, Hora, TipoDevolucion, Motivo, TotalReembolsado, AutorizadoPor, Estado
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                &dd.id_detalle_devolucion.as_str().into_parameter(),
-                &dd.folio_devolucion.as_str().into_parameter(),
-                &dd.codigo_producto.as_str().into_parameter(),
-                &dd.nombre_producto.as_str().into_parameter(),
-                &dd.cantidad_devuelta.into_parameter(),
-                &dd.precio_unitario.into_parameter(),
-                &dd.monto_reembolsado.into_parameter(),
+                &param_str(&dev.folio_devolucion),
+                &param_str(&dev.folio_venta),
+                &param_str(&dev.fecha),
+                &param_str(&dev.hora),
+                &param_str(&dev.tipo_devolucion),
+                &param_str(&dev.motivo),
+                &dev.total_reembolsado.into_parameter(),
+                &param_str(&dev.autorizado_por),
+                &param_str(&dev.estado),
             ),
-                None,)
-        .map_err(|e| format!("Error insertando detalle devolución: {}", e))?;
+            None,
+        )
+        .map_err(|e| format!("Error insertando devolución: {}", e))?;
+
+        for dd in detalles_dev {
+            conn.execute(
+                "INSERT INTO DetalleDevoluciones (
+                    IdDetalleDevolucion, FolioDevolucion, CodigoProducto, NombreProducto, CantidadDevuelta, PrecioUnitario, MontoReembolsado
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    &param_str(&dd.id_detalle_devolucion),
+                    &param_str(&dd.folio_devolucion),
+                    &param_str(&dd.codigo_producto),
+                    &param_str(&dd.nombre_producto),
+                    &dd.cantidad_devuelta.into_parameter(),
+                    &dd.precio_unitario.into_parameter(),
+                    &dd.monto_reembolsado.into_parameter(),
+                ),
+                None,
+            )
+            .map_err(|e| format!("Error insertando detalle devolución: {}", e))?;
+
+            conn.execute(
+                "UPDATE DetalleVentas SET CantidadDevuelta = CantidadDevuelta + ? WHERE FolioVenta = ? AND CodigoProducto = ?",
+                (&dd.cantidad_devuelta.into_parameter(), &param_str(&dev.folio_venta), &param_str(&dd.codigo_producto)),
+                None,
+            )
+            .map_err(|e| format!("Error actualizando detalle venta: {}", e))?;
+
+            conn.execute(
+                "UPDATE Productos SET StockActual = StockActual + ? WHERE CodigoProducto = ?",
+                (&dd.cantidad_devuelta.into_parameter(), &param_str(&dd.codigo_producto)),
+                None,
+            )
+            .map_err(|e| format!("Error reponiendo stock: {}", e))?;
+        }
 
         conn.execute(
-            "UPDATE DetalleVentas SET CantidadDevuelta = CantidadDevuelta + ? WHERE FolioVenta = ? AND CodigoProducto = ?",
-            (&dd.cantidad_devuelta.into_parameter(), &dev.folio_venta.as_str().into_parameter(), &dd.codigo_producto.as_str().into_parameter()),
-            None
+            "UPDATE Ventas SET Estado = ? WHERE FolioVenta = ?",
+            (&param_str(nuevo_estado_venta), &param_str(&dev.folio_venta)),
+            None,
         )
-        .map_err(|e| format!("Error actualizando detalle venta: {}", e))?;
+        .map_err(|e| format!("Error actualizando estado venta: {}", e))?;
 
-        conn.execute(
-            "UPDATE Productos SET StockActual = StockActual + ? WHERE CodigoProducto = ?",
-            (&dd.cantidad_devuelta.into_parameter(), &dd.codigo_producto.as_str().into_parameter()),
-            None
-        )
-        .map_err(|e| format!("Error reponiendo stock: {}", e))?;
-    }
-
-    conn.execute(
-        "UPDATE Ventas SET Estado = ? WHERE FolioVenta = ?",
-        (&nuevo_estado_venta.into_parameter(), &dev.folio_venta.as_str().into_parameter()),
-        None
-    )
-    .map_err(|e| format!("Error actualizando estado venta: {}", e))?;
-
-    for m in movimientos {
-        insertar_movimiento_conn(&conn, m)?;
-    }
-    Ok(())
+        for m in movimientos {
+            insertar_movimiento_conn(conn, m)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn exportar_respaldo_productos_sql(productos: &[Producto]) -> std::io::Result<()> {
@@ -1297,6 +1440,7 @@ pub fn exportar_respaldo_productos_sql(productos: &[Producto]) -> std::io::Resul
 }
 
 pub fn crear_backup_local() -> std::io::Result<PathBuf> {
+    cerrar_conexion_cacheada();
     let origen = Path::new(ARCHIVO_ACCDB);
     if !origen.exists() {
         return Err(std::io::Error::new(
@@ -1348,6 +1492,121 @@ mod tests {
                 decodificar_bytes_odbc(&[b'B', 0xE1, b's', b'i', b'c', b'a']),
                 "Básica"
             );
+
+            // Verificar roundtrip de escritura/lectura con acentos y ñ en Access
+            let prod_acc = Producto {
+                codigo_producto: "TEST-ACC".into(),
+                codigo_barras: "7501234567890".into(),
+                nombre: "Café Peñafiel Ñandú Árbol".into(),
+                descripcion: "Presentación Especial 600 ml — Niño".into(),
+                id_categoria: "CAT-03".into(),
+                id_subcategoria: "SUB-05".into(),
+                unidad_medida: "Botella".into(),
+                precio_compra: 12.50,
+                precio_venta: 18.50,
+                tasa_impuesto: 0.0,
+                stock_actual: 20,
+                stock_minimo: 5,
+                ruta_imagen: String::new(),
+                estado: "Activo".into(),
+            };
+            insertar_producto(&prod_acc, None)?;
+            let prods = cargar_productos();
+            let p_leido = prods.iter().find(|p| p.codigo_producto == "TEST-ACC").ok_or("Producto no leído")?;
+            assert_eq!(p_leido.nombre, "Café Peñafiel Ñandú Árbol");
+            assert_eq!(p_leido.descripcion, "Presentación Especial 600 ml — Niño");
+            assert_eq!(cats[0].nombre_categoria, "Abarrotes y Despensa Básica");
+            assert_eq!(cats[1].nombre_categoria, "Lácteos y Derivados");
+
+            // Probar venta completa + devolución parcial en Access
+            let venta = Venta {
+                folio_venta: "VTA-TEST-01".into(),
+                fecha: "2026-12-02".into(),
+                hora: "12:00:00".into(),
+                cajero: "María López".into(),
+                cliente: "Público en General".into(),
+                metodo_pago: "Efectivo".into(),
+                subtotal: 37.0,
+                descuento: 0.0,
+                impuestos: 0.0,
+                total: 37.0,
+                pago_recibido: 50.0,
+                cambio: 13.0,
+                estado: "Completada".into(),
+            };
+            let det = DetalleVenta {
+                id_detalle_venta: "VTA-TEST-01-01".into(),
+                folio_venta: "VTA-TEST-01".into(),
+                codigo_producto: "TEST-ACC".into(),
+                nombre_producto: "Café Peñafiel Ñandú Árbol".into(),
+                cantidad: 2,
+                precio_unitario: 18.50,
+                descuento_linea: 0.0,
+                impuesto_linea: 0.0,
+                importe_linea: 37.0,
+                cantidad_devuelta: 0,
+            };
+            let mov_v = MovimientoInventario {
+                id_movimiento: "MOV-TEST-01".into(),
+                codigo_producto: "TEST-ACC".into(),
+                tipo_movimiento: "Salida".into(),
+                cantidad: 2,
+                stock_anterior: 20,
+                stock_nuevo: 18,
+                motivo: "Venta prueba".into(),
+                fecha: "2026-12-02".into(),
+                hora: "12:00:00".into(),
+                responsable: "".into(), // Probar responsable vacío
+            };
+            registrar_venta_completa(&venta, &[det], &[mov_v])?;
+            let prods2 = cargar_productos();
+            let p2 = prods2.iter().find(|p| p.codigo_producto == "TEST-ACC").unwrap();
+            assert_eq!(p2.stock_actual, 18);
+
+            let dev = Devolucion {
+                folio_devolucion: "DEV-TEST-01".into(),
+                folio_venta: "VTA-TEST-01".into(),
+                fecha: "2026-12-02".into(),
+                hora: "12:05:00".into(),
+                tipo_devolucion: "Parcial".into(),
+                motivo: "".into(),
+                total_reembolsado: 18.50,
+                autorizado_por: "Admin".into(),
+                estado: "Aplicada".into(),
+            };
+            let dd = DetalleDevolucion {
+                id_detalle_devolucion: "DEV-TEST-01-01".into(),
+                folio_devolucion: "DEV-TEST-01".into(),
+                codigo_producto: "TEST-ACC".into(),
+                nombre_producto: "Café Peñafiel Ñandú Árbol".into(),
+                cantidad_devuelta: 1,
+                precio_unitario: 18.50,
+                monto_reembolsado: 18.50,
+            };
+            let mov_d = MovimientoInventario {
+                id_movimiento: "MOV-TEST-02".into(),
+                codigo_producto: "TEST-ACC".into(),
+                tipo_movimiento: "Entrada".into(),
+                cantidad: 1,
+                stock_anterior: 18,
+                stock_nuevo: 19,
+                motivo: "Devolución prueba".into(),
+                fecha: "2026-12-02".into(),
+                hora: "12:05:00".into(),
+                responsable: "Admin".into(),
+            };
+            registrar_devolucion_completa(&dev, &[dd], &[mov_d], "Devolución Parcial")?;
+            let prods3 = cargar_productos();
+            let p3 = prods3.iter().find(|p| p.codigo_producto == "TEST-ACC").unwrap();
+            assert_eq!(p3.stock_actual, 19);
+
+            let t0 = std::time::Instant::now();
+            let _snap = inicializar_y_cargar_inicio();
+            let dt_init = t0.elapsed();
+            let t1 = std::time::Instant::now();
+            let _rec = cargar_tablas_recarga();
+            let dt_rec = t1.elapsed();
+            eprintln!("BENCH: init={:?}, recarga={:?}", dt_init, dt_rec);
             Ok(())
         })();
 

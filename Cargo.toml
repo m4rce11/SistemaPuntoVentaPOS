@@ -4,6 +4,9 @@ version = "2.0.0"
 edition = "2021"
 description = "Sistema de Punto de Venta POS estilo eleventa en Rust (eframe/egui + SQLite)"
 
+[features]
+ui-tour = []
+
 [dependencies]
 eframe = "0.31"
 egui = "0.31"

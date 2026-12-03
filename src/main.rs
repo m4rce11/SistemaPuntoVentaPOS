@@ -6,6 +6,8 @@ mod models;
 mod panels;
 mod panels_extra;
 mod services;
+#[cfg(feature = "ui-tour")]
+mod tour;
 mod ui_kit;
 
 use app::PosApp;
@@ -42,6 +44,10 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|cc| {
             configurar_fuentes(&cc.egui_ctx);
+            #[cfg(feature = "ui-tour")]
+            if let Ok(dir) = std::env::var("NAVARRO_TOUR_DIR") {
+                return Ok(Box::new(tour::TourApp::new(std::path::PathBuf::from(dir))));
+            }
             Ok(Box::new(PosApp::new()))
         }),
     )

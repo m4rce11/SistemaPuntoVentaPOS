@@ -98,10 +98,20 @@ pub fn boton_exito(ui: &mut egui::Ui, texto: &str) -> egui::Response {
 }
 
 pub fn boton_peligro(ui: &mut egui::Ui, texto: &str, enabled: bool) -> egui::Response {
+    let fill = if enabled {
+        Color32::from_rgb(0xdc, 0x26, 0x26)
+    } else {
+        Color32::from_rgb(0x99, 0x1b, 0x1b)
+    };
+    let fg = if enabled {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(0xf1, 0xf5, 0xf9)
+    };
     ui.add_enabled(
         enabled,
-        egui::Button::new(RichText::new(texto).strong().color(Color32::WHITE))
-            .fill(Color32::from_rgb(0xdc, 0x26, 0x26))
+        egui::Button::new(RichText::new(texto).strong().color(fg))
+            .fill(fill)
             .corner_radius(CornerRadius::same(5))
             .min_size(Vec2::new(0.0, 28.0)),
     )
@@ -165,8 +175,34 @@ pub fn header_tabla_frame(ui: &mut egui::Ui, tema: ColoresTema) {
 pub fn header_celda(ui: &mut egui::Ui, texto: &str) {
     ui.horizontal_centered(|ui| {
         ui.add_space(6.0);
-        ui.label(RichText::new(texto).strong().size(12.0).color(Color32::WHITE));
+        ui.add(egui::Label::new(RichText::new(texto).strong().size(12.0).color(Color32::WHITE)).truncate());
     });
+}
+
+pub fn celda_tabla(ui: &mut egui::Ui, texto: &str, fg: Color32, size: f32) {
+    ui.horizontal_centered(|ui| {
+        ui.add_space(5.0);
+        ui.add(egui::Label::new(RichText::new(texto).color(fg).size(size)).truncate());
+    });
+}
+
+pub fn celda_tabla_strong(ui: &mut egui::Ui, texto: &str, fg: Color32, size: f32) {
+    ui.horizontal_centered(|ui| {
+        ui.add_space(5.0);
+        ui.add(egui::Label::new(RichText::new(texto).strong().color(fg).size(size)).truncate());
+    });
+}
+
+pub fn celda_tabla_click(ui: &mut egui::Ui, texto: &str, fg: Color32, size: f32) -> egui::Response {
+    ui.horizontal_centered(|ui| {
+        ui.add_space(5.0);
+        ui.add(
+            egui::Label::new(RichText::new(texto).color(fg).size(size))
+                .truncate()
+                .sense(egui::Sense::click()),
+        )
+    })
+    .inner
 }
 
 pub fn fila_tabla_bg(ui: &mut egui::Ui, tema: ColoresTema, idx: usize, selected: bool) -> Color32 {

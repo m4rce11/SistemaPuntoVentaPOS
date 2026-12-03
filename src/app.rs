@@ -49,6 +49,7 @@ pub struct PosApp {
     pub panel: Panel,
     pub usuario_actual: Option<UsuarioPOS>,
     pub paleta: PaletaColores,
+    pub tema_aplicado: Option<PaletaColores>,
     pub nombre_tienda: String,
     pub fondo_caja_inicial: f64,
     pub comision_tarjeta_pct: f64,
@@ -238,6 +239,7 @@ impl PosApp {
             panel: if primera { Panel::Setup } else { Panel::Login },
             usuario_actual: None,
             paleta,
+            tema_aplicado: None,
             nombre_tienda: nombre_tienda.clone(),
             fondo_caja_inicial,
             comision_tarjeta_pct,
@@ -383,6 +385,45 @@ impl PosApp {
         self.regenerar_resumen_corte();
     }
 
+    pub fn recargar_productos_bd(&mut self) {
+        if let Some((prods, movs)) = db::cargar_productos_y_movimientos() {
+            self.productos = prods;
+            self.movimientos = movs;
+        }
+    }
+
+    pub fn recargar_ventas_bd(&mut self) {
+        if let Some((ventas, dets, prods, movs)) = db::cargar_ventas_recarga() {
+            self.ventas = ventas;
+            self.detalles_venta = dets;
+            self.productos = prods;
+            self.movimientos = movs;
+        }
+        self.regenerar_resumen_corte();
+    }
+
+    pub fn recargar_devoluciones_bd(&mut self) {
+        if let Some((devs, ventas, dets, prods, movs)) = db::cargar_devoluciones_recarga() {
+            self.devoluciones = devs;
+            self.ventas = ventas;
+            self.detalles_venta = dets;
+            self.productos = prods;
+            self.movimientos = movs;
+        }
+        self.regenerar_resumen_corte();
+    }
+
+    pub fn recargar_categorias_bd(&mut self) {
+        if let Some((cats, subs)) = db::cargar_categorias_y_subcategorias() {
+            self.categorias = cats;
+            self.subcategorias = subs;
+        }
+    }
+
+    pub fn recargar_usuarios_bd(&mut self) {
+        self.usuarios = db::cargar_usuarios();
+    }
+
     pub fn regenerar_resumen_corte(&mut self) {
         let hoy = Local::now().format("%Y-%m-%d").to_string();
         let ventas_hoy: Vec<&Venta> = self.ventas.iter().filter(|v| v.fecha == hoy).collect();
@@ -393,9 +434,14 @@ impl PosApp {
         let trf = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Transferencia")).map(|v| v.total).sum());
         let com = z(ventas_hoy.iter().map(|v| v.impuestos).sum());
         let dev = z(self.devoluciones.iter().filter(|d| d.fecha == hoy).map(|d| d.total_reembolsado).sum());
+        let dev_fmt = if dev > 0.004 {
+            format!("-${:>8.2}", dev)
+        } else {
+            format!("${:>9.2}", 0.0)
+        };
         let cajero = self.usuario_actual.as_ref().map(|u| u.nombre_completo.as_str()).unwrap_or("Sin turno");
         self.corte_resumen = format!(
-            "==========================================\n{}\n         CORTE DE CAJA DEL DÍA\n==========================================\nFecha   : {}\nCajero  : {}\nTickets : {}\n------------------------------------------\nFondo Inicial      : ${:>9.2}\nVentas Efectivo    : ${:>9.2}\nVentas Tarjeta     : ${:>9.2}\nTransferencias     : ${:>9.2}\nComisión Tarjeta   : ${:>9.2}\nDevoluciones Hoy   : -${:>8.2}\n------------------------------------------\nEFECTIVO EN CAJA   : ${:>9.2}\nNETO DEL DÍA       : ${:>9.2}\n==========================================",
+            "==========================================\n{}\n         CORTE DE CAJA DEL DÍA\n==========================================\nFecha   : {}\nCajero  : {}\nTickets : {}\n------------------------------------------\nFondo Inicial      : ${:>9.2}\nVentas Efectivo    : ${:>9.2}\nVentas Tarjeta     : ${:>9.2}\nTransferencias     : ${:>9.2}\nComisión Tarjeta   : ${:>9.2}\nDevoluciones Hoy   : {}\n------------------------------------------\nEFECTIVO EN CAJA   : ${:>9.2}\nNETO DEL DÍA       : ${:>9.2}\n==========================================",
             self.nombre_tienda.to_uppercase(),
             hoy,
             cajero,
@@ -405,7 +451,7 @@ impl PosApp {
             tarj,
             trf,
             com,
-            dev,
+            dev_fmt,
             z(self.fondo_caja_inicial + ef - dev),
             z(total_hoy - dev)
         );
@@ -444,8 +490,12 @@ impl PosApp {
         (subtotal, descuento, comision, total)
     }
 
-    fn aplicar_tema_egui(&self, ctx: &egui::Context) -> ColoresTema {
+    fn aplicar_tema_egui(&mut self, ctx: &egui::Context) -> ColoresTema {
         let c = self.paleta.colores();
+        if self.tema_aplicado == Some(self.paleta) {
+            return c;
+        }
+        self.tema_aplicado = Some(self.paleta);
         let mut visuals = if c.es_oscuro {
             egui::Visuals::dark()
         } else {
@@ -540,16 +590,24 @@ impl eframe::App for PosApp {
                     .fill(tema.header_1)
                     .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
+                        let compacto = ui.available_width() < 1180.0;
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(format!("{} — POS", self.nombre_tienda.to_uppercase()))
-                                    .size(16.0)
-                                    .strong()
-                                    .color(Color32::WHITE),
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("{} — POS", self.nombre_tienda.to_uppercase()))
+                                        .size(if compacto { 14.5 } else { 16.0 })
+                                        .strong()
+                                        .color(Color32::WHITE),
+                                )
+                                .truncate(),
                             );
-                            ui.add_space(6.0);
+                            ui.add_space(4.0);
                             let usr_pill = if let Some(u) = &self.usuario_actual {
-                                format!("👤 {} ({})", u.nombre_completo, u.rol)
+                                if compacto {
+                                    format!("👤 {}", u.nombre_completo)
+                                } else {
+                                    format!("👤 {} ({})", u.nombre_completo, u.rol)
+                                }
                             } else if self.panel == Panel::Setup {
                                 "⚙ Configuración Inicial (1ra vez)".to_string()
                             } else {
@@ -558,9 +616,9 @@ impl eframe::App for PosApp {
                             egui::Frame::new()
                                 .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 36))
                                 .corner_radius(CornerRadius::same(10))
-                                .inner_margin(egui::Margin::symmetric(10, 3))
+                                .inner_margin(egui::Margin::symmetric(8, 3))
                                 .show(ui, |ui| {
-                                    ui.label(RichText::new(usr_pill).size(12.0).strong().color(Color32::from_rgb(0xe0, 0xf2, 0xfe)));
+                                    ui.label(RichText::new(usr_pill).size(11.5).strong().color(Color32::from_rgb(0xe0, 0xf2, 0xfe)));
                                 });
 
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -568,9 +626,9 @@ impl eframe::App for PosApp {
                                 egui::Frame::new()
                                     .fill(Color32::from_rgba_unmultiplied(0, 0, 0, 62))
                                     .corner_radius(CornerRadius::same(4))
-                                    .inner_margin(egui::Margin::symmetric(10, 3))
+                                    .inner_margin(egui::Margin::symmetric(8, 3))
                                     .show(ui, |ui| {
-                                        ui.label(RichText::new(hora).size(12.0).strong().color(Color32::WHITE));
+                                        ui.label(RichText::new(hora).size(11.5).strong().color(Color32::WHITE));
                                     });
 
                                 if self.usuario_actual.is_some() {
@@ -598,20 +656,21 @@ impl eframe::App for PosApp {
                                 }
 
                                 ui.label(
-                                    RichText::new("● Access (.accdb) Conectado")
-                                        .size(12.0)
+                                    RichText::new(if compacto { "● Access" } else { "● Access (.accdb) Conectado" })
+                                        .size(11.5)
                                         .strong()
                                         .color(Color32::from_rgb(0x86, 0xef, 0xac)),
                                 );
+                                let cat_lbl = if compacto {
+                                    format!("{} prod. | {} cat.", self.productos.len(), self.categorias.len())
+                                } else {
+                                    format!("Catálogo: {} productos | {} categorías", self.productos.len(), self.categorias.len())
+                                };
                                 ui.label(
-                                    RichText::new(format!(
-                                        "Catálogo: {} productos | {} categorías",
-                                        self.productos.len(),
-                                        self.categorias.len()
-                                    ))
-                                    .size(12.0)
-                                    .strong()
-                                    .color(Color32::from_rgb(0xe0, 0xf2, 0xfe)),
+                                    RichText::new(cat_lbl)
+                                        .size(11.5)
+                                        .strong()
+                                        .color(Color32::from_rgb(0xe0, 0xf2, 0xfe)),
                                 );
                             });
                         });

@@ -129,7 +129,7 @@ pub fn render_setup(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                                 for text in [c.usuario.as_str(), c.nombre_completo.as_str(), perms.as_str()] {
                                                     row.col(|ui| {
                                                         let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                                        if ui.add(egui::Label::new(RichText::new(text).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
+                                                        if ui_kit::celda_tabla_click(ui, text, fg, 12.0).clicked() {
                                                             app.setup_cajero_sel = Some(idx);
                                                         }
                                                     });
@@ -406,12 +406,13 @@ pub fn render_login(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
 pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     // Barra superior de captura rápida estilo eleventa
     ui_kit::caja_escaner(ui, tema, |ui| {
+        let esc_w = (ui.available_width() * 0.21).clamp(150.0, 235.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Código del Producto:").size(13.5).strong().color(tema.accent));
+            ui.label(RichText::new("Código del Producto:").size(13.0).strong().color(tema.accent));
             let esc_resp = ui.add(
                 egui::TextEdit::singleline(&mut app.venta_escaner)
-                    .hint_text("Escanee código de barras o escriba código y Enter...")
-                    .desired_width(225.0),
+                    .hint_text("Escanee código o escriba y Enter...")
+                    .desired_width(esc_w),
             );
             if app.focus_venta_escaner {
                 esc_resp.request_focus();
@@ -461,8 +462,8 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     ui.add_space(10.0);
 
     let total_w = ui.available_width();
-    let left_w = (total_w - 495.0).max(460.0);
-    let right_w = (total_w - left_w - 12.0).max(430.0);
+    let right_w = if total_w < 1100.0 { 445.0 } else { 490.0 };
+    let left_w = (total_w - right_w - 12.0).max(430.0);
     let avail_h = ui.available_height();
 
     ui.horizontal_top(|ui| {
@@ -471,7 +472,8 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.set_min_height(avail_h - 20.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("TICKET DE VENTA EN CURSO").size(14.0).strong().color(tema.accent));
+                    let titulo_ticket = if left_w < 560.0 { "TICKET EN CURSO" } else { "TICKET DE VENTA EN CURSO" };
+                    ui.label(RichText::new(titulo_ticket).size(13.5).strong().color(tema.accent));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui_kit::boton_secundario(ui, tema, "Cancelar Ticket").clicked() {
                             app.venta_carrito.clear();
@@ -496,18 +498,18 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                 });
 
                 ui.add_space(6.0);
-                let tabla_h = (avail_h - 155.0).max(180.0);
+                let tabla_h = (avail_h - 158.0).max(175.0);
                 let _ = app.resumen_carrito();
                 ui_kit::tabla_frame_h(ui, tema, tabla_h + 26.0, |ui| {
                     TableBuilder::new(ui)
                         .id_salt("tbl_carrito_venta")
                         .max_scroll_height(tabla_h)
                         .min_scrolled_height(tabla_h)
-                        .column(Column::initial(88.0).resizable(true))
-                        .column(Column::remainder().at_least(180.0))
-                        .column(Column::initial(56.0))
-                        .column(Column::initial(95.0))
-                        .column(Column::initial(95.0))
+                        .column(Column::initial(84.0).resizable(true))
+                        .column(Column::remainder().at_least(150.0))
+                        .column(Column::initial(50.0))
+                        .column(Column::initial(92.0))
+                        .column(Column::initial(92.0))
                         .header(26.0, |mut h| {
                             for t in ["Código", "Descripción del Artículo", "Cant.", "P. Unitario ($)", "Importe ($)"] {
                                 h.col(|ui| {
@@ -529,7 +531,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 for txt in [c1, c2, c3, c4, c5] {
                                     row.col(|ui| {
                                         let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                        if ui.add(egui::Label::new(RichText::new(txt).color(fg).size(12.5)).sense(egui::Sense::click())).clicked() {
+                                        if ui_kit::celda_tabla_click(ui, &txt, fg, 12.5).clicked() {
                                             app.venta_carrito_sel = Some(idx);
                                         }
                                     });
@@ -575,7 +577,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                     });
                     ui.separator();
 
-                    let cat_h = (avail_h - 365.0).max(130.0);
+                    let cat_h = (avail_h - 380.0).max(115.0);
                     if app.venta_tab_derecha == 0 {
                         ui.horizontal(|ui| {
                             let cat_txt = if app.venta_cat_filtro_idx == 0 {
@@ -584,7 +586,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 app.categorias.get(app.venta_cat_filtro_idx - 1).map(|c| c.nombre_categoria.clone()).unwrap_or_else(|| "Todas".to_string())
                             };
                             egui::ComboBox::from_id_salt("combo_cat_vta")
-                                .width(120.0)
+                                .width(115.0)
                                 .selected_text(cat_txt)
                                 .show_ui(ui, |ui| {
                                     ui.selectable_value(&mut app.venta_cat_filtro_idx, 0, "Todas");
@@ -592,7 +594,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                         ui.selectable_value(&mut app.venta_cat_filtro_idx, i + 1, &c.nombre_categoria);
                                     }
                                 });
-                            let b_resp = ui.add(egui::TextEdit::singleline(&mut app.venta_busqueda).hint_text("Buscar nombre, código o EAN...").desired_width(175.0));
+                            let b_resp = ui.add(egui::TextEdit::singleline(&mut app.venta_busqueda).hint_text("Buscar nombre, código o EAN...").desired_width((right_w - 235.0).max(120.0)));
                             if app.focus_venta_buscar {
                                 b_resp.request_focus();
                                 app.focus_venta_buscar = false;
@@ -613,12 +615,14 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                         } else {
                             app.categorias.get(app.venta_cat_filtro_idx - 1).map(|c| c.id_categoria.as_str())
                         };
-                        let filtrados: Vec<Producto> = app.productos.iter().filter(|p| {
+                        let filtrados_idx: Vec<usize> = app.productos.iter().enumerate().filter(|(_, p)| {
                             p.esta_activo()
                                 && cat_filter_id.map(|cid| p.id_categoria == cid).unwrap_or(true)
                                 && (filtro.is_empty() || p.nombre.to_lowercase().contains(&filtro) || p.codigo_barras.to_lowercase().contains(&filtro) || p.codigo_producto.to_lowercase().contains(&filtro))
-                        }).cloned().collect();
+                        }).map(|(i, _)| i).collect();
 
+                        let mut double_click_prod: Option<Producto> = None;
+                        let mut single_click_cod: Option<String> = None;
                         ui_kit::tabla_frame_h(ui, tema, cat_h + 24.0, |ui| {
                             TableBuilder::new(ui)
                                 .id_salt("tbl_cat_rapido")
@@ -626,9 +630,9 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 .min_scrolled_height(cat_h)
                                 .column(Column::initial(68.0))
                                 .column(Column::initial(95.0))
-                                .column(Column::remainder().at_least(120.0))
-                                .column(Column::initial(62.0))
-                                .column(Column::initial(48.0))
+                                .column(Column::remainder().at_least(110.0))
+                                .column(Column::initial(60.0))
+                                .column(Column::initial(46.0))
                                 .header(24.0, |mut h| {
                                     for t in ["Código", "Barras", "Producto", "Precio", "Stock"] {
                                         h.col(|ui| {
@@ -638,31 +642,38 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                     }
                                 })
                                 .body(|body| {
-                                    body.rows(23.0, filtrados.len(), |mut row| {
+                                    body.rows(23.0, filtrados_idx.len(), |mut row| {
                                         let idx = row.index();
-                                        let p = &filtrados[idx];
+                                        let p = &app.productos[filtrados_idx[idx]];
                                         let sel = app.venta_catalogo_sel.as_deref() == Some(&p.codigo_producto);
+                                        let precio_s = format!("${:.2}", p.precio_venta);
+                                        let stock_s = p.stock_actual.to_string();
                                         let vals = [
-                                            p.codigo_producto.clone(),
-                                            p.codigo_barras.clone(),
-                                            p.nombre.clone(),
-                                            format!("${:.2}", p.precio_venta),
-                                            p.stock_actual.to_string(),
+                                            p.codigo_producto.as_str(),
+                                            p.codigo_barras.as_str(),
+                                            p.nombre.as_str(),
+                                            precio_s.as_str(),
+                                            stock_s.as_str(),
                                         ];
                                         for txt in vals {
                                             row.col(|ui| {
                                                 let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                                let resp = ui.add(egui::Label::new(RichText::new(txt).color(fg).size(11.5)).sense(egui::Sense::click()));
+                                                let resp = ui_kit::celda_tabla_click(ui, txt, fg, 11.5);
                                                 if resp.double_clicked() {
-                                                    agregar_al_carrito_cant(app, p, 1);
+                                                    double_click_prod = Some(p.clone());
                                                 } else if resp.clicked() {
-                                                    app.venta_catalogo_sel = Some(p.codigo_producto.clone());
+                                                    single_click_cod = Some(p.codigo_producto.clone());
                                                 }
                                             });
                                         }
                                     });
                                 });
                         });
+                        if let Some(p) = double_click_prod {
+                            agregar_al_carrito_cant(app, &p, 1);
+                        } else if let Some(cod) = single_click_cod {
+                            app.venta_catalogo_sel = Some(cod);
+                        }
                     } else {
                         ScrollArea::vertical().id_salt("scroll_ticket_tab").max_height(cat_h + 30.0).show(ui, |ui| {
                             ui.set_min_height(cat_h + 25.0);
@@ -696,8 +707,13 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(RichText::new(format!("Subtotal: ${:.2}", subtotal)).size(12.0).color(Color32::from_rgb(0xcb, 0xd5, 0xe1)));
-                                    ui.label(RichText::new(format!("Descuento: -${:.2}", descuento)).size(12.0).color(Color32::from_rgb(0xfb, 0xbf, 0x24)));
+                                    ui.label(RichText::new(format!("Subtotal: ${:.2}", services::sin_cero_neg(subtotal))).size(12.0).color(Color32::from_rgb(0xcb, 0xd5, 0xe1)));
+                                    let desc_txt = if descuento > 0.004 {
+                                        format!("Descuento: -${:.2}", descuento)
+                                    } else {
+                                        "Descuento: $0.00".to_string()
+                                    };
+                                    ui.label(RichText::new(desc_txt).size(12.0).color(Color32::from_rgb(0xfb, 0xbf, 0x24)));
                                     let com_txt = if app.venta_metodo_pago.eq_ignore_ascii_case("Tarjeta") && app.comision_tarjeta_pct > 0.0 {
                                         format!("Comisión Tarjeta ({:.2}%): ${:.2}", app.comision_tarjeta_pct, comision)
                                     } else {
@@ -928,5 +944,5 @@ pub fn cobrar_venta(app: &mut PosApp) {
     app.venta_carrito_sel = None;
     app.venta_descuento_pct = "0".to_string();
     app.venta_pago_recibido.clear();
-    app.recargar_datos_bd();
+    app.recargar_ventas_bd();
 }
