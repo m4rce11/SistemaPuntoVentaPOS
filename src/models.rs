@@ -213,6 +213,7 @@ pub enum PaletaColores {
     IndigoEjecutivo,
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub struct ColoresTema {
     pub bg: Color32,
@@ -276,6 +277,7 @@ impl PaletaColores {
         }
     }
 
+    #[allow(dead_code)]
     pub fn todas() -> [Self; 5] {
         [
             Self::EleventaAzul,

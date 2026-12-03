@@ -235,4 +235,8 @@ impl eframe::App for TourApp {
             }
         }
     }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::db::cerrar_conexion_cacheada();
+    }
 }

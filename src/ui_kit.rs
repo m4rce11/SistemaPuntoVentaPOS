@@ -186,6 +186,7 @@ pub fn celda_tabla(ui: &mut egui::Ui, texto: &str, fg: Color32, size: f32) {
     });
 }
 
+#[allow(dead_code)]
 pub fn celda_tabla_strong(ui: &mut egui::Ui, texto: &str, fg: Color32, size: f32) {
     ui.horizontal_centered(|ui| {
         ui.add_space(5.0);

@@ -476,10 +476,14 @@ pub fn imprimir_ticket_windows(nombre_base: &str, contenido: &str) -> Result<Pat
     fs::write(&ruta, contenido).map_err(|e| format!("No se pudo guardar ticket: {}", e))?;
 
     let ruta_abs = fs::canonicalize(&ruta).unwrap_or_else(|_| ruta.clone());
-    let ruta_esc = ruta_abs.display().to_string().replace('\'', "''");
+    let ruta_limpia = ruta_abs
+        .display()
+        .to_string()
+        .trim_start_matches(r"\\?\")
+        .replace('\'', "''");
     let cmd = format!(
-        "Get-Content -Raw -Encoding UTF8 '{}' | Out-Printer",
-        ruta_esc
+        "Get-Content -LiteralPath '{}' -Raw -Encoding UTF8 | Out-Printer",
+        ruta_limpia
     );
     let out = std::process::Command::new("powershell")
         .args(["-NoProfile", "-Command", &cmd])

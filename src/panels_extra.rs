@@ -2,7 +2,7 @@ use crate::app::{Panel, PosApp};
 use crate::db;
 use crate::models::{
     Categoria, ColoresTema, DetalleDevolucion, DetalleVenta, Devolucion, MovimientoInventario,
-    PaletaColores, Producto, Subcategoria, UsuarioPOS, Venta,
+    PaletaColores, Producto, Subcategoria, UsuarioPOS,
 };
 use crate::services;
 use crate::ui_kit;
@@ -1458,7 +1458,7 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
                     }
                     if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Nuevo / Limpiar").strong().color(tema.text)).fill(tema.card_alt).stroke(Stroke::new(1.0_f32, tema.border))).clicked() {
                         app.usr_sel_id = None;
-                        app.usr_id = format!("USR-{:02}", app.usuarios.len() + 1);
+                        app.usr_id = app.generar_siguiente_id_usuario();
                         app.usr_usuario.clear(); app.usr_nombre.clear(); app.usr_clave.clear();
                     }
                 });
@@ -1634,7 +1634,7 @@ fn guardar_usuario(app: &mut PosApp, es_edicion: bool) {
             app.mostrar_alerta("Contraseña requerida", "Ingrese una contraseña/PIN para el nuevo usuario.");
             return;
         }
-        let id = if app.usr_id.trim().is_empty() { format!("USR-{:02}", app.usuarios.len() + 1) } else { app.usr_id.trim().to_string() };
+        let id = if app.usr_id.trim().is_empty() { app.generar_siguiente_id_usuario() } else { app.usr_id.trim().to_string() };
         let u = UsuarioPOS {
             id_usuario: id,
             usuario: usr,

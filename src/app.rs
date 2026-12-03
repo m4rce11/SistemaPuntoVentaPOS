@@ -151,7 +151,6 @@ pub struct PosApp {
 
     // F5 Reportes
     pub rep_tipo: String,
-    pub rep_cat_idx: usize,
     pub rep_contenido: String,
     pub rep_font_size: f32,
 
@@ -326,7 +325,6 @@ impl PosApp {
             dev_motivo: String::new(),
             dev_comprobante: String::new(),
             rep_tipo: "Ventas".to_string(),
-            rep_cat_idx: 0,
             rep_contenido: rep_inicial,
             rep_font_size: 13.0,
             ia_api_key: String::new(),
@@ -356,7 +354,7 @@ impl PosApp {
             usr_perm_editar_fondo_caja: false,
         };
         app.prod_codigo = app.generar_siguiente_codigo_producto();
-        app.usr_id = format!("USR-{:02}", app.usuarios.len() + 1);
+        app.usr_id = app.generar_siguiente_id_usuario();
         app.regenerar_resumen_corte();
         app
     }
@@ -368,7 +366,23 @@ impl PosApp {
     }
 
     pub fn generar_siguiente_codigo_producto(&self) -> String {
-        format!("PROD-{:04}", self.productos.len() + 1)
+        let max_num = self
+            .productos
+            .iter()
+            .filter_map(|p| p.codigo_producto.strip_prefix("PROD-")?.parse::<usize>().ok())
+            .max()
+            .unwrap_or(self.productos.len());
+        format!("PROD-{:04}", max_num.max(self.productos.len()) + 1)
+    }
+
+    pub fn generar_siguiente_id_usuario(&self) -> String {
+        let max_num = self
+            .usuarios
+            .iter()
+            .filter_map(|u| u.id_usuario.strip_prefix("USR-")?.parse::<usize>().ok())
+            .max()
+            .unwrap_or(self.usuarios.len());
+        format!("USR-{:02}", max_num.max(self.usuarios.len()) + 1)
     }
 
     pub fn recargar_datos_bd(&mut self) {
@@ -856,5 +870,9 @@ impl eframe::App for PosApp {
                     });
             }
         }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        db::cerrar_conexion_cacheada();
     }
 }

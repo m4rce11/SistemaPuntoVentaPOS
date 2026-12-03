@@ -21,9 +21,11 @@ Reescritura completa del Punto de Venta estilo **eleventa** en **Rust** puro con
 
 ## Compilación y Ejecución (Windows)
 
+Ejecuta directamente `SistemaPuntoVentaPOS.exe` o `EjecutarPOS_Rust.bat` (no requiere tener Rust instalado).
+
+Para compilar desde el código fuente:
+
 ```bash
 cargo +stable-x86_64-pc-windows-gnu build --release
 cargo +stable-x86_64-pc-windows-gnu test
 ```
-
-O ejecuta directamente `EjecutarPOS_Rust.bat`.
