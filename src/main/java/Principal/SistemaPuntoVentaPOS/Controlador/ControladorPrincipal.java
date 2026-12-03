@@ -557,6 +557,10 @@ public class ControladorPrincipal {
         vista.getBtnCerrarSesion().setOnAction(e -> cerrarSesionUsuario());
         vista.getBtnCambiarPaletaRapido().setOnAction(e -> ciclarPaletaColores());
 
+        vista.getBtnImprimirTicketVenta().setOnAction(e -> imprimirTextoTicket("Ticket_Venta", vista.getTxtTicketVenta().getText()));
+        vista.getBtnImprimirDev().setOnAction(e -> imprimirTextoTicket("Ticket_Devolucion", vista.getTxtComprobanteDev().getText()));
+        vista.getBtnImprimirCorte().setOnAction(e -> imprimirTextoTicket("Corte_Caja", vista.getTxtResumenCorte().getText()));
+
         // Navegación cinta de módulos y accesos de tablero (con verificación de permisos)
         vista.getBtnMenuInicio().setOnAction(e -> {
             if (verificarPermiso(usuarioActual != null && usuarioActual.puedeCorte(), "Corte / Tablero")) {
@@ -3159,5 +3163,38 @@ public class ControladorPrincipal {
         a.setHeaderText(null);
         a.setContentText(mensaje);
         a.showAndWait();
+    }
+
+    private void imprimirTextoTicket(String nombreBase, String contenido) {
+        if (contenido == null || contenido.isBlank()) {
+            mostrarAlerta(AlertType.WARNING, "Sin contenido", "No hay ningún ticket o comprobante generado para imprimir.");
+            return;
+        }
+        try {
+            File dir = new File("tickets");
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            String marca = LocalDate.now().toString() + "_" + LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"));
+            File archivo = new File(dir, nombreBase + "_" + marca + ".txt");
+            java.nio.file.Files.writeString(archivo.toPath(), contenido, java.nio.charset.StandardCharsets.UTF_8);
+
+            String rutaEsc = archivo.getAbsolutePath().replace("'", "''");
+            String cmd = "Get-Content -Raw -Encoding UTF8 '" + rutaEsc + "' | Out-Printer";
+            ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", cmd);
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            String salida = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+            int code = p.waitFor();
+            if (code == 0) {
+                mostrarAlerta(AlertType.INFORMATION, "Ticket Enviado a Impresora",
+                        "Enviado a la impresora predeterminada y guardado en:\n" + archivo.getAbsolutePath());
+            } else {
+                mostrarAlerta(AlertType.WARNING, "Impresión",
+                        "Ticket guardado en:\n" + archivo.getAbsolutePath() + "\n\nAviso de impresora: " + salida);
+            }
+        } catch (Exception ex) {
+            mostrarAlerta(AlertType.ERROR, "Error al imprimir", ex.getMessage());
+        }
     }
 }

@@ -177,6 +177,9 @@ public class Cvista {
     @FXML private Button btnPago500;
     @FXML private Button btnCobrarVenta;
     @FXML private TextArea txtTicketVenta;
+    @FXML private Button btnImprimirTicketVenta;
+    @FXML private Button btnImprimirDev;
+    @FXML private Button btnImprimirCorte;
 
     // 3. Productos (Escáner) + Categorías + Subcategorías
     @FXML private TextField txtCodigoBarrasProd;
@@ -690,4 +693,7 @@ public class Cvista {
     public Button getBtnPaletaOscuro() { return btnPaletaOscuro; }
     public Button getBtnPaletaNaranja() { return btnPaletaNaranja; }
     public Button getBtnPaletaIndigo() { return btnPaletaIndigo; }
+    public Button getBtnImprimirTicketVenta() { return btnImprimirTicketVenta; }
+    public Button getBtnImprimirDev() { return btnImprimirDev; }
+    public Button getBtnImprimirCorte() { return btnImprimirCorte; }
 }

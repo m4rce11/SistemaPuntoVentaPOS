@@ -367,7 +367,13 @@
                                                     <content>
                                                         <VBox spacing="6.0" style="-fx-padding: 8 4 4 4;">
                                                             <children>
-                                                                <Label text="Vista previa del último comprobante de venta generado:" style="-fx-font-weight: bold;" />
+                                                                <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                                                    <children>
+                                                                        <Label text="Vista previa del último comprobante de venta generado:" style="-fx-font-weight: bold;" />
+                                                                        <Region HBox.hgrow="ALWAYS" />
+                                                                        <Button fx:id="btnImprimirTicketVenta" styleClass="boton-primario" text="🖨 Imprimir Ticket" />
+                                                                    </children>
+                                                                </HBox>
                                                                 <TextArea fx:id="txtTicketVenta" editable="false" styleClass="consola-ticket" VBox.vgrow="ALWAYS" />
                                                             </children>
                                                         </VBox>
@@ -816,7 +822,13 @@
                                             </columnResizePolicy>
                                         </TableView>
 
-                                        <Label text="Comprobante Oficial de Devolución:" style="-fx-font-weight: bold;" />
+                                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                            <children>
+                                                <Label text="Comprobante Oficial de Devolución:" style="-fx-font-weight: bold;" />
+                                                <Region HBox.hgrow="ALWAYS" />
+                                                <Button fx:id="btnImprimirDev" styleClass="boton-primario" text="🖨 Imprimir" />
+                                            </children>
+                                        </HBox>
                                         <TextArea fx:id="txtComprobanteDev" editable="false" styleClass="consola-ticket" prefHeight="195.0" />
                                     </children>
                                 </VBox>
@@ -1065,7 +1077,13 @@
                                     <children>
                                         <VBox spacing="6.0" styleClass="panel-caja" VBox.vgrow="ALWAYS">
                                             <children>
-                                                <Label text="Resumen Imprimible de Corte de Caja" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                                <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                                    <children>
+                                                        <Label text="Resumen Imprimible de Corte de Caja" styleClass="texto-acento" style="-fx-font-size: 13.5px;" />
+                                                        <Region HBox.hgrow="ALWAYS" />
+                                                        <Button fx:id="btnImprimirCorte" styleClass="boton-primario" text="🖨 Imprimir Corte" />
+                                                    </children>
+                                                </HBox>
                                                 <TextArea fx:id="txtResumenCorte" editable="false" styleClass="consola-ticket" VBox.vgrow="ALWAYS" />
                                             </children>
                                         </VBox>
