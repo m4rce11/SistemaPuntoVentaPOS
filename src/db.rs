@@ -793,6 +793,74 @@ pub fn actualizar_usuario(u: &UsuarioPOS) -> Result<(), String> {
     .map_err(|e| format!("Error actualizando usuario: {}", e))
 }
 
+pub fn insertar_categoria(c: &Categoria) -> Result<(), String> {
+    let conn = abrir_conexion()?;
+    conn.execute(
+        "INSERT INTO Categorias (IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado) VALUES (?, ?, ?, ?, ?)",
+        (
+            &c.id_categoria.as_str().into_parameter(),
+            &c.nombre_categoria.as_str().into_parameter(),
+            &c.descripcion.as_str().into_parameter(),
+            &c.pasillo.as_str().into_parameter(),
+            &c.estado.as_str().into_parameter(),
+        ),
+        None,
+    )
+    .map(|_| ())
+    .map_err(|e| format!("Error insertando categoría: {}", e))
+}
+
+pub fn actualizar_categoria(c: &Categoria) -> Result<(), String> {
+    let conn = abrir_conexion()?;
+    conn.execute(
+        "UPDATE Categorias SET NombreCategoria=?, Descripcion=?, Pasillo=?, Estado=? WHERE IdCategoria=?",
+        (
+            &c.nombre_categoria.as_str().into_parameter(),
+            &c.descripcion.as_str().into_parameter(),
+            &c.pasillo.as_str().into_parameter(),
+            &c.estado.as_str().into_parameter(),
+            &c.id_categoria.as_str().into_parameter(),
+        ),
+        None,
+    )
+    .map(|_| ())
+    .map_err(|e| format!("Error actualizando categoría: {}", e))
+}
+
+pub fn insertar_subcategoria(s: &Subcategoria) -> Result<(), String> {
+    let conn = abrir_conexion()?;
+    conn.execute(
+        "INSERT INTO Subcategorias (IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado) VALUES (?, ?, ?, ?, ?)",
+        (
+            &s.id_subcategoria.as_str().into_parameter(),
+            &s.id_categoria.as_str().into_parameter(),
+            &s.nombre_subcategoria.as_str().into_parameter(),
+            &s.descripcion.as_str().into_parameter(),
+            &s.estado.as_str().into_parameter(),
+        ),
+        None,
+    )
+    .map(|_| ())
+    .map_err(|e| format!("Error insertando subcategoría: {}", e))
+}
+
+pub fn actualizar_subcategoria(s: &Subcategoria) -> Result<(), String> {
+    let conn = abrir_conexion()?;
+    conn.execute(
+        "UPDATE Subcategorias SET IdCategoria=?, NombreSubcategoria=?, Descripcion=?, Estado=? WHERE IdSubcategoria=?",
+        (
+            &s.id_categoria.as_str().into_parameter(),
+            &s.nombre_subcategoria.as_str().into_parameter(),
+            &s.descripcion.as_str().into_parameter(),
+            &s.estado.as_str().into_parameter(),
+            &s.id_subcategoria.as_str().into_parameter(),
+        ),
+        None,
+    )
+    .map(|_| ())
+    .map_err(|e| format!("Error actualizando subcategoría: {}", e))
+}
+
 pub fn insertar_producto(p: &Producto, mov: Option<&MovimientoInventario>) -> Result<(), String> {
     let conn = abrir_conexion()?;
     conn.execute(
