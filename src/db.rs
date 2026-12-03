@@ -7,6 +7,7 @@ use odbc_api::{
     buffers::TextRowSet, Connection, ConnectionOptions, Cursor, Environment, IntoParameter,
     ResultSetMetadata,
 };
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -81,6 +82,31 @@ fn ejecutar_ddl(conn: &Connection<'_>, sql: &str) -> Result<(), String> {
         .map_err(|e| format!("Error DDL Access: {} | SQL: {}", e, sql))
 }
 
+fn decodificar_bytes_odbc(bytes: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    // Windows-1252 (ANSI usado por el driver ODBC de Microsoft Access en Windows)
+    const CP1252_80_9F: [char; 32] = [
+        '\u{20AC}', '\u{FFFD}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
+        '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{FFFD}', '\u{017D}', '\u{FFFD}',
+        '\u{FFFD}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
+        '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{FFFD}', '\u{017E}', '\u{0178}',
+    ];
+    let mut out = String::with_capacity(bytes.len());
+    for &b in bytes {
+        let ch = if b < 0x80 {
+            b as char
+        } else if b < 0xA0 {
+            CP1252_80_9F[(b - 0x80) as usize]
+        } else {
+            char::from(b)
+        };
+        out.push(ch);
+    }
+    out
+}
+
 fn consultar_filas(conn: &Connection<'_>, sql: &str) -> Result<Vec<Vec<String>>, String> {
     let mut filas = Vec::new();
     let Some(mut cursor) = conn
@@ -112,7 +138,7 @@ fn consultar_filas(conn: &Connection<'_>, sql: &str) -> Result<Vec<Vec<String>>,
             for col_idx in 0..num_cols {
                 let val = batch
                     .at(col_idx, row_idx)
-                    .map(|bytes| String::from_utf8_lossy(bytes).to_string())
+                    .map(decodificar_bytes_odbc)
                     .unwrap_or_default();
                 fila.push(val);
             }
@@ -122,10 +148,41 @@ fn consultar_filas(conn: &Connection<'_>, sql: &str) -> Result<Vec<Vec<String>>,
     Ok(filas)
 }
 
+pub struct SnapshotInicio {
+    pub categorias: Vec<Categoria>,
+    pub subcategorias: Vec<Subcategoria>,
+    pub productos: Vec<Producto>,
+    pub movimientos: Vec<MovimientoInventario>,
+    pub ventas: Vec<Venta>,
+    pub detalles_venta: Vec<DetalleVenta>,
+    pub devoluciones: Vec<Devolucion>,
+    pub usuarios: Vec<UsuarioPOS>,
+    pub paleta_clave: String,
+    pub nombre_tienda: String,
+    pub fondo_caja_inicial: f64,
+    pub comision_tarjeta_pct: f64,
+    pub es_primera_ejecucion: bool,
+}
+
+pub struct TablasRecarga {
+    pub categorias: Vec<Categoria>,
+    pub subcategorias: Vec<Subcategoria>,
+    pub productos: Vec<Producto>,
+    pub movimientos: Vec<MovimientoInventario>,
+    pub ventas: Vec<Venta>,
+    pub detalles_venta: Vec<DetalleVenta>,
+    pub devoluciones: Vec<Devolucion>,
+    pub usuarios: Vec<UsuarioPOS>,
+}
+
+#[allow(dead_code)]
 pub fn inicializar_base_datos() -> Result<(), String> {
     let conn = abrir_conexion()?;
+    inicializar_base_datos_conn(&conn)
+}
 
-    if !tabla_existe(&conn, "Categorias") {
+fn inicializar_base_datos_conn(conn: &Connection<'_>) -> Result<(), String> {
+    if !tabla_existe(conn, "Categorias") {
         ejecutar_ddl(
             &conn,
             "CREATE TABLE Categorias (
@@ -138,9 +195,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "Subcategorias") {
+    if !tabla_existe(conn, "Subcategorias") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE Subcategorias (
                 IdSubcategoria TEXT(15) PRIMARY KEY,
                 IdCategoria TEXT(15),
@@ -151,9 +208,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "Productos") {
+    if !tabla_existe(conn, "Productos") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE Productos (
                 CodigoProducto TEXT(20) PRIMARY KEY,
                 CodigoBarras TEXT(30),
@@ -173,9 +230,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "MovimientosInventario") {
+    if !tabla_existe(conn, "MovimientosInventario") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE MovimientosInventario (
                 IdMovimiento TEXT(25) PRIMARY KEY,
                 CodigoProducto TEXT(20),
@@ -191,9 +248,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "Ventas") {
+    if !tabla_existe(conn, "Ventas") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE Ventas (
                 FolioVenta TEXT(25) PRIMARY KEY,
                 Fecha TEXT(10),
@@ -212,9 +269,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "DetalleVentas") {
+    if !tabla_existe(conn, "DetalleVentas") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE DetalleVentas (
                 IdDetalleVenta TEXT(30) PRIMARY KEY,
                 FolioVenta TEXT(25),
@@ -230,9 +287,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "Devoluciones") {
+    if !tabla_existe(conn, "Devoluciones") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE Devoluciones (
                 FolioDevolucion TEXT(25) PRIMARY KEY,
                 FolioVenta TEXT(25),
@@ -247,9 +304,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "DetalleDevoluciones") {
+    if !tabla_existe(conn, "DetalleDevoluciones") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE DetalleDevoluciones (
                 IdDetalleDevolucion TEXT(30) PRIMARY KEY,
                 FolioDevolucion TEXT(25),
@@ -262,9 +319,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    if !tabla_existe(&conn, "UsuariosPOS") {
+    if !tabla_existe(conn, "UsuariosPOS") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE UsuariosPOS (
                 IdUsuario TEXT(15) PRIMARY KEY,
                 Usuario TEXT(40),
@@ -295,9 +352,9 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         });
     }
 
-    if !tabla_existe(&conn, "ConfiguracionPOS") {
+    if !tabla_existe(conn, "ConfiguracionPOS") {
         ejecutar_ddl(
-            &conn,
+            conn,
             "CREATE TABLE ConfiguracionPOS (
                 Clave TEXT(60) PRIMARY KEY,
                 Valor TEXT(200)
@@ -305,12 +362,25 @@ pub fn inicializar_base_datos() -> Result<(), String> {
         )?;
     }
 
-    sembrar_categorias_y_subcategorias(&conn)?;
-    sembrar_configuracion_por_defecto(&conn)?;
+    sembrar_categorias_y_subcategorias(conn)?;
+    sembrar_configuracion_por_defecto(conn)?;
     Ok(())
 }
 
+fn cargar_config_mapa_conn(conn: &Connection<'_>) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Ok(filas) = consultar_filas(conn, "SELECT Clave, Valor FROM ConfiguracionPOS") {
+        for r in filas {
+            if r.len() >= 2 {
+                map.insert(r[0].clone(), r[1].clone());
+            }
+        }
+    }
+    map
+}
+
 fn sembrar_configuracion_por_defecto(conn: &Connection<'_>) -> Result<(), String> {
+    let existentes = cargar_config_mapa_conn(conn);
     let defaults = [
         ("PALETA_COLORES", "ELEVENTA_AZUL"),
         ("FONDO_CAJA_INICIAL", "500.00"),
@@ -319,11 +389,7 @@ fn sembrar_configuracion_por_defecto(conn: &Connection<'_>) -> Result<(), String
         ("CONFIGURACION_INICIAL_COMPLETADA", "0"),
     ];
     for (k, v) in defaults {
-        let existe = consultar_filas(
-            conn,
-            &format!("SELECT Clave FROM ConfiguracionPOS WHERE Clave = '{}'", k),
-        )?;
-        if existe.is_empty() {
+        if !existentes.contains_key(k) {
             conn.execute(
                 "INSERT INTO ConfiguracionPOS (Clave, Valor) VALUES (?, ?)",
                 (&k.into_parameter(), &v.into_parameter()),
@@ -432,6 +498,7 @@ fn sembrar_categorias_y_subcategorias(conn: &Connection<'_>) -> Result<(), Strin
     Ok(())
 }
 
+#[allow(dead_code)]
 pub fn es_primera_ejecucion() -> bool {
     let Ok(conn) = abrir_conexion() else {
         return true;
@@ -450,6 +517,7 @@ pub fn es_primera_ejecucion() -> bool {
     admins == 0
 }
 
+#[allow(dead_code)]
 fn obtener_configuracion_conn(conn: &Connection<'_>, clave: &str, defecto: &str) -> String {
     let Ok(Some(mut cursor)) = conn.execute(
         "SELECT Valor FROM ConfiguracionPOS WHERE Clave = ?",
@@ -467,13 +535,14 @@ fn obtener_configuracion_conn(conn: &Connection<'_>, clave: &str, defecto: &str)
     if let Ok(Some(batch)) = rc.fetch() {
         if batch.num_rows() > 0 {
             if let Some(bytes) = batch.at(0, 0) {
-                return String::from_utf8_lossy(bytes).to_string();
+                return decodificar_bytes_odbc(bytes);
             }
         }
     }
     defecto.to_string()
 }
 
+#[allow(dead_code)]
 pub fn obtener_configuracion(clave: &str, defecto: &str) -> String {
     match abrir_conexion() {
         Ok(conn) => obtener_configuracion_conn(&conn, clave, defecto),
@@ -505,9 +574,100 @@ pub fn guardar_configuracion(clave: &str, valor: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn inicializar_y_cargar_inicio() -> SnapshotInicio {
+    let Ok(conn) = abrir_conexion() else {
+        return SnapshotInicio {
+            categorias: vec![],
+            subcategorias: vec![],
+            productos: vec![],
+            movimientos: vec![],
+            ventas: vec![],
+            detalles_venta: vec![],
+            devoluciones: vec![],
+            usuarios: vec![],
+            paleta_clave: "ELEVENTA_AZUL".to_string(),
+            nombre_tienda: "Minisúper y Abarrotes 'El Progreso'".to_string(),
+            fondo_caja_inicial: 500.0,
+            comision_tarjeta_pct: 0.0,
+            es_primera_ejecucion: true,
+        };
+    };
+    let _ = inicializar_base_datos_conn(&conn);
+    let cfg = cargar_config_mapa_conn(&conn);
+    let categorias = cargar_categorias_conn(&conn);
+    let subcategorias = cargar_subcategorias_conn(&conn);
+    let productos = cargar_productos_conn(&conn);
+    let movimientos = cargar_movimientos_conn(&conn);
+    let ventas = cargar_ventas_conn(&conn);
+    let detalles_venta = cargar_detalles_venta_conn(&conn);
+    let devoluciones = cargar_devoluciones_conn(&conn);
+    let usuarios = cargar_usuarios_conn(&conn);
+
+    let paleta_clave = cfg
+        .get("PALETA_COLORES")
+        .cloned()
+        .unwrap_or_else(|| "ELEVENTA_AZUL".to_string());
+    let nombre_tienda = cfg
+        .get("NOMBRE_NEGOCIO")
+        .cloned()
+        .unwrap_or_else(|| "Minisúper y Abarrotes 'El Progreso'".to_string());
+    let fondo_caja_inicial = cfg
+        .get("FONDO_CAJA_INICIAL")
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(500.0)
+        .max(0.0);
+    let comision_tarjeta_pct = cfg
+        .get("COMISION_TARJETA_PCT")
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(0.0)
+        .max(0.0);
+    let flag_ok = cfg
+        .get("CONFIGURACION_INICIAL_COMPLETADA")
+        .map(|s| s == "1")
+        .unwrap_or(false);
+    let tiene_admin = usuarios
+        .iter()
+        .any(|u| u.es_administrador() && u.esta_activo());
+
+    SnapshotInicio {
+        categorias,
+        subcategorias,
+        productos,
+        movimientos,
+        ventas,
+        detalles_venta,
+        devoluciones,
+        usuarios,
+        paleta_clave,
+        nombre_tienda,
+        fondo_caja_inicial,
+        comision_tarjeta_pct,
+        es_primera_ejecucion: !flag_ok || !tiene_admin,
+    }
+}
+
+pub fn cargar_tablas_recarga() -> Option<TablasRecarga> {
+    let conn = abrir_conexion().ok()?;
+    Some(TablasRecarga {
+        categorias: cargar_categorias_conn(&conn),
+        subcategorias: cargar_subcategorias_conn(&conn),
+        productos: cargar_productos_conn(&conn),
+        movimientos: cargar_movimientos_conn(&conn),
+        ventas: cargar_ventas_conn(&conn),
+        detalles_venta: cargar_detalles_venta_conn(&conn),
+        devoluciones: cargar_devoluciones_conn(&conn),
+        usuarios: cargar_usuarios_conn(&conn),
+    })
+}
+
+#[allow(dead_code)]
 pub fn cargar_categorias() -> Vec<Categoria> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
-    let Ok(filas) = consultar_filas(&conn, "SELECT IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado FROM Categorias ORDER BY IdCategoria") else { return vec![]; };
+    cargar_categorias_conn(&conn)
+}
+
+fn cargar_categorias_conn(conn: &Connection<'_>) -> Vec<Categoria> {
+    let Ok(filas) = consultar_filas(conn, "SELECT IdCategoria, NombreCategoria, Descripcion, Pasillo, Estado FROM Categorias ORDER BY IdCategoria") else { return vec![]; };
     filas
         .into_iter()
         .filter(|r| r.len() >= 5)
@@ -521,9 +681,14 @@ pub fn cargar_categorias() -> Vec<Categoria> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_subcategorias() -> Vec<Subcategoria> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
-    let Ok(filas) = consultar_filas(&conn, "SELECT IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado FROM Subcategorias ORDER BY IdSubcategoria") else { return vec![]; };
+    cargar_subcategorias_conn(&conn)
+}
+
+fn cargar_subcategorias_conn(conn: &Connection<'_>) -> Vec<Subcategoria> {
+    let Ok(filas) = consultar_filas(conn, "SELECT IdSubcategoria, IdCategoria, NombreSubcategoria, Descripcion, Estado FROM Subcategorias ORDER BY IdSubcategoria") else { return vec![]; };
     filas
         .into_iter()
         .filter(|r| r.len() >= 5)
@@ -537,10 +702,15 @@ pub fn cargar_subcategorias() -> Vec<Subcategoria> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_productos() -> Vec<Producto> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_productos_conn(&conn)
+}
+
+fn cargar_productos_conn(conn: &Connection<'_>) -> Vec<Producto> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT CodigoProducto, CodigoBarras, Nombre, Descripcion, IdCategoria, IdSubcategoria,
                 UnidadMedida, PrecioCompra, PrecioVenta, TasaImpuesto, StockActual, StockMinimo, RutaImagen, Estado
          FROM Productos ORDER BY CodigoProducto",
@@ -567,10 +737,15 @@ pub fn cargar_productos() -> Vec<Producto> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_movimientos() -> Vec<MovimientoInventario> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_movimientos_conn(&conn)
+}
+
+fn cargar_movimientos_conn(conn: &Connection<'_>) -> Vec<MovimientoInventario> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT IdMovimiento, CodigoProducto, TipoMovimiento, Cantidad, StockAnterior, StockNuevo, Motivo, Fecha, Hora, Responsable
          FROM MovimientosInventario ORDER BY Fecha DESC, Hora DESC",
     ) else { return vec![]; };
@@ -592,10 +767,15 @@ pub fn cargar_movimientos() -> Vec<MovimientoInventario> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_ventas() -> Vec<Venta> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_ventas_conn(&conn)
+}
+
+fn cargar_ventas_conn(conn: &Connection<'_>) -> Vec<Venta> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT FolioVenta, Fecha, Hora, Cajero, Cliente, MetodoPago, Subtotal, Descuento, Impuestos, Total, PagoRecibido, Cambio, Estado
          FROM Ventas ORDER BY Fecha DESC, Hora DESC",
     ) else { return vec![]; };
@@ -620,10 +800,15 @@ pub fn cargar_ventas() -> Vec<Venta> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_detalles_venta() -> Vec<DetalleVenta> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_detalles_venta_conn(&conn)
+}
+
+fn cargar_detalles_venta_conn(conn: &Connection<'_>) -> Vec<DetalleVenta> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT IdDetalleVenta, FolioVenta, CodigoProducto, NombreProducto, Cantidad, PrecioUnitario, DescuentoLinea, ImpuestoLinea, ImporteLinea, CantidadDevuelta
          FROM DetalleVentas",
     ) else { return vec![]; };
@@ -645,10 +830,15 @@ pub fn cargar_detalles_venta() -> Vec<DetalleVenta> {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn cargar_devoluciones() -> Vec<Devolucion> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_devoluciones_conn(&conn)
+}
+
+fn cargar_devoluciones_conn(conn: &Connection<'_>) -> Vec<Devolucion> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT FolioDevolucion, FolioVenta, Fecha, Hora, TipoDevolucion, Motivo, TotalReembolsado, AutorizadoPor, Estado
          FROM Devoluciones ORDER BY Fecha DESC, Hora DESC",
     ) else { return vec![]; };
@@ -680,8 +870,12 @@ fn perm_str(b: bool) -> &'static str {
 
 pub fn cargar_usuarios() -> Vec<UsuarioPOS> {
     let Ok(conn) = abrir_conexion() else { return vec![]; };
+    cargar_usuarios_conn(&conn)
+}
+
+fn cargar_usuarios_conn(conn: &Connection<'_>) -> Vec<UsuarioPOS> {
     let Ok(filas) = consultar_filas(
-        &conn,
+        conn,
         "SELECT IdUsuario, Usuario, NombreCompleto, ClaveHash, Rol,
                 PermVentas, PermDescuento, PermProductos, PermInventario,
                 PermDevoluciones, PermReportes, PermIA, PermCorte, PermAdmin,
@@ -1143,6 +1337,17 @@ mod tests {
 
             let backup = crear_backup_local().map_err(|e| e.to_string())?;
             assert!(backup.exists());
+
+            // Verificar decodificación UTF-8 y Windows-1252 (acentos y ñ de Access ODBC)
+            assert_eq!(decodificar_bytes_odbc("LA PEQUEÑA".as_bytes()), "LA PEQUEÑA");
+            assert_eq!(
+                decodificar_bytes_odbc(&[b'L', b'A', b' ', b'P', b'E', b'Q', b'U', b'E', 0xD1, b'A']),
+                "LA PEQUEÑA"
+            );
+            assert_eq!(
+                decodificar_bytes_odbc(&[b'B', 0xE1, b's', b'i', b'c', b'a']),
+                "Básica"
+            );
             Ok(())
         })();
 

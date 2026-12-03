@@ -188,31 +188,23 @@ pub struct PosApp {
 
 impl PosApp {
     pub fn new() -> Self {
-        let _ = db::inicializar_base_datos();
-        let categorias = db::cargar_categorias();
-        let subcategorias = db::cargar_subcategorias();
-        let productos = db::cargar_productos();
-        let movimientos = db::cargar_movimientos();
-        let ventas = db::cargar_ventas();
-        let detalles_venta = db::cargar_detalles_venta();
-        let devoluciones = db::cargar_devoluciones();
-        let usuarios = db::cargar_usuarios();
+        let snap = db::inicializar_y_cargar_inicio();
+        let categorias = snap.categorias;
+        let subcategorias = snap.subcategorias;
+        let productos = snap.productos;
+        let movimientos = snap.movimientos;
+        let ventas = snap.ventas;
+        let detalles_venta = snap.detalles_venta;
+        let devoluciones = snap.devoluciones;
+        let usuarios = snap.usuarios;
 
-        let paleta = PaletaColores::desde_clave(&db::obtener_configuracion(
-            "PALETA_COLORES",
-            "ELEVENTA_AZUL",
-        ));
-        let nombre_tienda = db::obtener_configuracion(
-            "NOMBRE_NEGOCIO",
-            "Minisúper y Abarrotes 'El Progreso'",
-        );
-        let fondo_str = db::obtener_configuracion("FONDO_CAJA_INICIAL", "500.00");
-        let fondo_caja_inicial = fondo_str.trim().parse::<f64>().unwrap_or(500.0).max(0.0);
-        let com_str = db::obtener_configuracion("COMISION_TARJETA_PCT", "0.00");
-        let comision_tarjeta_pct = com_str.trim().parse::<f64>().unwrap_or(0.0).max(0.0);
+        let paleta = PaletaColores::desde_clave(&snap.paleta_clave);
+        let nombre_tienda = snap.nombre_tienda;
+        let fondo_caja_inicial = snap.fondo_caja_inicial;
+        let comision_tarjeta_pct = snap.comision_tarjeta_pct;
         let com_fmt = format!("{:.2}", comision_tarjeta_pct);
 
-        let primera = db::es_primera_ejecucion();
+        let primera = snap.es_primera_ejecucion;
         let ia_resumen = services::generar_resumen_ejecutivo_ia(
             &productos,
             &ventas,
@@ -286,7 +278,7 @@ impl PosApp {
             venta_carrito: Vec::new(),
             venta_ticket_actual: String::new(),
             venta_detalle_prod: "Listo para cobrar: escanee un código de barras o elija del catálogo rápido.".to_string(),
-            venta_sugerencia_ia: "🤖 IA Sugerencia: Lista para analizar su ticket actual.".to_string(),
+            venta_sugerencia_ia: "★ IA Sugerencia: Lista para analizar su ticket actual.".to_string(),
             focus_venta_escaner: false,
             focus_venta_buscar: false,
             focus_venta_desc: false,
@@ -378,26 +370,29 @@ impl PosApp {
     }
 
     pub fn recargar_datos_bd(&mut self) {
-        self.categorias = db::cargar_categorias();
-        self.subcategorias = db::cargar_subcategorias();
-        self.productos = db::cargar_productos();
-        self.movimientos = db::cargar_movimientos();
-        self.ventas = db::cargar_ventas();
-        self.detalles_venta = db::cargar_detalles_venta();
-        self.devoluciones = db::cargar_devoluciones();
-        self.usuarios = db::cargar_usuarios();
+        if let Some(t) = db::cargar_tablas_recarga() {
+            self.categorias = t.categorias;
+            self.subcategorias = t.subcategorias;
+            self.productos = t.productos;
+            self.movimientos = t.movimientos;
+            self.ventas = t.ventas;
+            self.detalles_venta = t.detalles_venta;
+            self.devoluciones = t.devoluciones;
+            self.usuarios = t.usuarios;
+        }
         self.regenerar_resumen_corte();
     }
 
     pub fn regenerar_resumen_corte(&mut self) {
         let hoy = Local::now().format("%Y-%m-%d").to_string();
         let ventas_hoy: Vec<&Venta> = self.ventas.iter().filter(|v| v.fecha == hoy).collect();
-        let total_hoy: f64 = ventas_hoy.iter().map(|v| v.total).sum();
-        let ef: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Efectivo")).map(|v| v.total).sum();
-        let tarj: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Tarjeta")).map(|v| v.total).sum();
-        let trf: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Transferencia")).map(|v| v.total).sum();
-        let com: f64 = ventas_hoy.iter().map(|v| v.impuestos).sum();
-        let dev: f64 = self.devoluciones.iter().filter(|d| d.fecha == hoy).map(|d| d.total_reembolsado).sum();
+        let z = services::sin_cero_neg;
+        let total_hoy = z(ventas_hoy.iter().map(|v| v.total).sum());
+        let ef = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Efectivo")).map(|v| v.total).sum());
+        let tarj = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Tarjeta")).map(|v| v.total).sum());
+        let trf = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Transferencia")).map(|v| v.total).sum());
+        let com = z(ventas_hoy.iter().map(|v| v.impuestos).sum());
+        let dev = z(self.devoluciones.iter().filter(|d| d.fecha == hoy).map(|d| d.total_reembolsado).sum());
         let cajero = self.usuario_actual.as_ref().map(|u| u.nombre_completo.as_str()).unwrap_or("Sin turno");
         self.corte_resumen = format!(
             "==========================================\n{}\n         CORTE DE CAJA DEL DÍA\n==========================================\nFecha   : {}\nCajero  : {}\nTickets : {}\n------------------------------------------\nFondo Inicial      : ${:>9.2}\nVentas Efectivo    : ${:>9.2}\nVentas Tarjeta     : ${:>9.2}\nTransferencias     : ${:>9.2}\nComisión Tarjeta   : ${:>9.2}\nDevoluciones Hoy   : -${:>8.2}\n------------------------------------------\nEFECTIVO EN CAJA   : ${:>9.2}\nNETO DEL DÍA       : ${:>9.2}\n==========================================",
@@ -405,14 +400,14 @@ impl PosApp {
             hoy,
             cajero,
             ventas_hoy.len(),
-            self.fondo_caja_inicial,
+            z(self.fondo_caja_inicial),
             ef,
             tarj,
             trf,
             com,
             dev,
-            self.fondo_caja_inicial + ef - dev,
-            total_hoy - dev
+            z(self.fondo_caja_inicial + ef - dev),
+            z(total_hoy - dev)
         );
     }
 
@@ -461,11 +456,15 @@ impl PosApp {
         visuals.extreme_bg_color = if c.es_oscuro { Color32::from_rgb(0x0f, 0x17, 0x2a) } else { Color32::WHITE };
         visuals.widgets.noninteractive.bg_fill = c.card;
         visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, c.text);
-        visuals.widgets.inactive.bg_fill = c.card_alt;
+        visuals.widgets.inactive.bg_fill = if c.es_oscuro { Color32::from_rgb(0x0f, 0x17, 0x2a) } else { Color32::WHITE };
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, c.border);
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, c.text);
-        visuals.widgets.hovered.bg_fill = c.accent;
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        visuals.widgets.hovered.bg_fill = c.card_alt;
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, c.accent);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, c.text);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.5_f32, c.accent);
         visuals.selection.bg_fill = c.accent;
+        visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
         ctx.set_visuals(visuals);
         c
     }
@@ -628,12 +627,12 @@ impl eframe::App for PosApp {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 5.0;
                                 let botones = [
-                                    (Panel::Ventas, "F1  🛒 Ventas", u.puede_ventas()),
+                                    (Panel::Ventas, "F1  ★ Ventas", u.puede_ventas()),
                                     (Panel::Productos, "F2  📦 Productos", u.puede_productos()),
-                                    (Panel::Inventario, "F3  📋 Inventario", u.puede_inventario()),
+                                    (Panel::Inventario, "F3  ☰ Inventario", u.puede_inventario()),
                                     (Panel::Devoluciones, "F4  ↩ Devoluciones", u.puede_devoluciones()),
                                     (Panel::Reportes, "F5  📊 Reportes", u.puede_reportes()),
-                                    (Panel::Ia, "F6  🤖 Asistente IA", u.puede_ia()),
+                                    (Panel::Ia, "F6  ✦ Asistente IA", u.puede_ia()),
                                     (Panel::Corte, "F7  💼 Corte / Tablero", u.puede_corte()),
                                     (Panel::Admin, "F8  ⚙ Cajeros / Tema", u.puede_admin()),
                                 ];

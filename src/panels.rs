@@ -84,7 +84,7 @@ pub fn render_setup(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
 
                                 ui.add_space(4.0);
                                 ui.label(RichText::new("Incluye: Ventas, Productos/Precios, Inventario, Devoluciones, Corte, Reportes e IA.").size(11.5).strong());
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new("Restringidos (opcional):").size(11.5));
                                     ui.checkbox(&mut app.setup_caj_baja_prod, "Dar de baja productos");
                                     ui.checkbox(&mut app.setup_caj_fondo_caja, "Alterar fondo de caja");
@@ -105,42 +105,38 @@ pub fn render_setup(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 });
 
                                 ui.add_space(6.0);
-                                egui::Frame::new()
-                                    .fill(tema.card)
-                                    .stroke(Stroke::new(1.0_f32, tema.border))
-                                    .corner_radius(CornerRadius::same(4))
-                                    .show(ui, |ui| {
-                                        TableBuilder::new(ui)
-                                            .id_salt("tbl_setup_caj")
-                                            .max_scroll_height(155.0)
-                                            .column(Column::initial(95.0).resizable(true))
-                                            .column(Column::initial(145.0).resizable(true))
-                                            .column(Column::remainder())
-                                            .header(24.0, |mut h| {
-                                                for title in ["Usuario", "Nombre del Cajero", "Permisos"] {
-                                                    h.col(|ui| {
-                                                        ui_kit::header_tabla_frame(ui, tema);
-                                                        ui_kit::header_celda(ui, title);
+                                ui_kit::tabla_frame_h(ui, tema, 179.0, |ui| {
+                                    TableBuilder::new(ui)
+                                        .id_salt("tbl_setup_caj")
+                                        .max_scroll_height(155.0)
+                                        .column(Column::initial(95.0).resizable(true))
+                                        .column(Column::initial(145.0).resizable(true))
+                                        .column(Column::remainder())
+                                        .header(24.0, |mut h| {
+                                            for title in ["Usuario", "Nombre del Cajero", "Permisos"] {
+                                                h.col(|ui| {
+                                                    ui_kit::header_tabla_frame(ui, tema);
+                                                    ui_kit::header_celda(ui, title);
+                                                });
+                                            }
+                                        })
+                                        .body(|body| {
+                                            body.rows(22.0, app.setup_cajeros_borrador.len(), |mut row| {
+                                                let idx = row.index();
+                                                let c = &app.setup_cajeros_borrador[idx];
+                                                let sel = app.setup_cajero_sel == Some(idx);
+                                                let perms = c.permisos_resumen();
+                                                for text in [c.usuario.as_str(), c.nombre_completo.as_str(), perms.as_str()] {
+                                                    row.col(|ui| {
+                                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                                        if ui.add(egui::Label::new(RichText::new(text).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
+                                                            app.setup_cajero_sel = Some(idx);
+                                                        }
                                                     });
                                                 }
-                                            })
-                                            .body(|body| {
-                                                body.rows(22.0, app.setup_cajeros_borrador.len(), |mut row| {
-                                                    let idx = row.index();
-                                                    let c = &app.setup_cajeros_borrador[idx];
-                                                    let sel = app.setup_cajero_sel == Some(idx);
-                                                    let perms = c.permisos_resumen();
-                                                    for text in [c.usuario.as_str(), c.nombre_completo.as_str(), perms.as_str()] {
-                                                        row.col(|ui| {
-                                                            let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                                            if ui.add(egui::Label::new(RichText::new(text).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
-                                                                app.setup_cajero_sel = Some(idx);
-                                                            }
-                                                        });
-                                                    }
-                                                });
                                             });
-                                    });
+                                        });
+                                });
                             });
                         });
                     });
@@ -318,84 +314,86 @@ pub fn render_login(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
             .inner_margin(egui::Margin::symmetric(30, 26))
             .show(ui, |ui| {
                 ui.set_max_width(470.0);
-                ui.label(RichText::new("INICIO DE TURNO POS").size(19.0).strong().color(tema.text));
-                ui.label(RichText::new(&app.nombre_tienda).size(13.0).color(tema.muted));
-                ui.add_space(6.0);
-                ui.separator();
-                ui.add_space(6.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.label(RichText::new("INICIO DE TURNO POS").size(19.0).strong().color(tema.text));
+                    ui.label(RichText::new(&app.nombre_tienda).size(13.0).color(tema.muted));
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(6.0);
 
-                let activos: Vec<UsuarioPOS> = app.usuarios.iter().filter(|u| u.esta_activo()).cloned().collect();
-                if !activos.is_empty() {
-                    if app.login_idx_usuario >= activos.len() {
-                        app.login_idx_usuario = 0;
-                    }
-                    ui.label(RichText::new("Seleccionar Cajero / Administrador:").strong());
-                    let sel_text = format!("{} ({})", activos[app.login_idx_usuario].nombre_completo, activos[app.login_idx_usuario].rol);
-                    egui::ComboBox::from_id_salt("combo_login_usr")
-                        .width(405.0)
-                        .selected_text(sel_text)
-                        .show_ui(ui, |ui| {
-                            for (i, u) in activos.iter().enumerate() {
-                                if ui.selectable_value(
-                                    &mut app.login_idx_usuario,
-                                    i,
-                                    format!("{} — {} (@{})", u.nombre_completo, u.rol, u.usuario),
-                                ).clicked() {
-                                    app.login_usuario_manual = u.usuario.clone();
+                    let activos: Vec<UsuarioPOS> = app.usuarios.iter().filter(|u| u.esta_activo()).cloned().collect();
+                    if !activos.is_empty() {
+                        if app.login_idx_usuario >= activos.len() {
+                            app.login_idx_usuario = 0;
+                        }
+                        ui.label(RichText::new("Seleccionar Cajero / Administrador:").strong());
+                        let sel_text = format!("{} ({})", activos[app.login_idx_usuario].nombre_completo, activos[app.login_idx_usuario].rol);
+                        egui::ComboBox::from_id_salt("combo_login_usr")
+                            .width(405.0)
+                            .selected_text(sel_text)
+                            .show_ui(ui, |ui| {
+                                for (i, u) in activos.iter().enumerate() {
+                                    if ui.selectable_value(
+                                        &mut app.login_idx_usuario,
+                                        i,
+                                        format!("{} — {} (@{})", u.nombre_completo, u.rol, u.usuario),
+                                    ).clicked() {
+                                        app.login_usuario_manual = u.usuario.clone();
+                                    }
                                 }
+                            });
+                        if app.login_usuario_manual.is_empty() {
+                            app.login_usuario_manual = activos[app.login_idx_usuario].usuario.clone();
+                        }
+                    }
+
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Usuario:").strong());
+                    ui.add(egui::TextEdit::singleline(&mut app.login_usuario_manual).hint_text("Ingrese su usuario").desired_width(405.0));
+
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Contraseña / PIN de acceso:").strong());
+                    let resp = ui.add(egui::TextEdit::singleline(&mut app.login_clave).password(true).hint_text("Ingrese su contraseña o PIN y presione Enter...").desired_width(405.0));
+                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(&app.login_mensaje).strong().color(tema.accent));
+                    ui.add_space(8.0);
+
+                    if ui_kit::boton_cobrar_eleventa(ui, "✔ ENTRAR AL SISTEMA POS (ENTER)").clicked() || enter {
+                        let usr_txt = app.login_usuario_manual.trim().to_string();
+                        let usuario_match = app.usuarios
+                            .iter()
+                            .find(|u| u.esta_activo() && u.usuario.eq_ignore_ascii_case(&usr_txt))
+                            .cloned()
+                            .or_else(|| activos.get(app.login_idx_usuario).cloned());
+                        match usuario_match {
+                            Some(u) if u.verificar_clave(&app.login_clave) => {
+                                app.usuario_actual = Some(u.clone());
+                                app.login_clave.clear();
+                                app.regenerar_resumen_corte();
+                                app.panel = if u.puede_ventas() {
+                                    Panel::Ventas
+                                } else if u.puede_corte() {
+                                    Panel::Corte
+                                } else {
+                                    Panel::Admin
+                                };
                             }
-                        });
-                    if app.login_usuario_manual.is_empty() {
-                        app.login_usuario_manual = activos[app.login_idx_usuario].usuario.clone();
-                    }
-                }
-
-                ui.add_space(6.0);
-                ui.label(RichText::new("Usuario:").strong());
-                ui.add(egui::TextEdit::singleline(&mut app.login_usuario_manual).hint_text("Ingrese su usuario").desired_width(405.0));
-
-                ui.add_space(6.0);
-                ui.label(RichText::new("Contraseña / PIN de acceso:").strong());
-                let resp = ui.add(egui::TextEdit::singleline(&mut app.login_clave).password(true).hint_text("Ingrese su contraseña o PIN y presione Enter...").desired_width(405.0));
-                let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-
-                ui.add_space(6.0);
-                ui.label(RichText::new(&app.login_mensaje).strong().color(tema.accent));
-                ui.add_space(8.0);
-
-                if ui_kit::boton_cobrar_eleventa(ui, "✔ ENTRAR AL SISTEMA POS (ENTER)").clicked() || enter {
-                    let usr_txt = app.login_usuario_manual.trim().to_string();
-                    let usuario_match = app.usuarios
-                        .iter()
-                        .find(|u| u.esta_activo() && u.usuario.eq_ignore_ascii_case(&usr_txt))
-                        .cloned()
-                        .or_else(|| activos.get(app.login_idx_usuario).cloned());
-                    match usuario_match {
-                        Some(u) if u.verificar_clave(&app.login_clave) => {
-                            app.usuario_actual = Some(u.clone());
-                            app.login_clave.clear();
-                            app.regenerar_resumen_corte();
-                            app.panel = if u.puede_ventas() {
-                                Panel::Ventas
-                            } else if u.puede_corte() {
-                                Panel::Corte
-                            } else {
-                                Panel::Admin
-                            };
-                        }
-                        Some(_) => {
-                            app.login_mensaje = "❌ Contraseña o PIN incorrecto.".to_string();
-                        }
-                        None => {
-                            app.login_mensaje = "⚠ Usuario no encontrado o dado de baja.".to_string();
+                            Some(_) => {
+                                app.login_mensaje = "❌ Contraseña o PIN incorrecto.".to_string();
+                            }
+                            None => {
+                                app.login_mensaje = "⚠ Usuario no encontrado o dado de baja.".to_string();
+                            }
                         }
                     }
-                }
 
-                ui.add_space(8.0);
-                ui_kit::caja_sub(ui, tema, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new("El Administrador puede agregar más cajeros o ajustar permisos desde F8 · Cajeros / Tema.").size(11.5).color(tema.muted));
+                    ui.add_space(8.0);
+                    ui_kit::caja_sub(ui, tema, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new("El Administrador puede agregar más cajeros o ajustar permisos desde F8 · Cajeros / Tema.").size(11.5).color(tema.muted));
+                    });
                 });
             });
     });
@@ -413,7 +411,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
             let esc_resp = ui.add(
                 egui::TextEdit::singleline(&mut app.venta_escaner)
                     .hint_text("Escanee código de barras o escriba código y Enter...")
-                    .desired_width(275.0),
+                    .desired_width(225.0),
             );
             if app.focus_venta_escaner {
                 esc_resp.request_focus();
@@ -469,7 +467,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
 
     ui.horizontal_top(|ui| {
         // IZQUIERDA: TICKET DE VENTA EN CURSO
-        ui.allocate_ui(Vec2::new(left_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.set_min_height(avail_h - 20.0);
                 ui.horizontal(|ui| {
@@ -500,49 +498,45 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                 ui.add_space(6.0);
                 let tabla_h = (avail_h - 155.0).max(180.0);
                 let _ = app.resumen_carrito();
-                egui::Frame::new()
-                    .fill(tema.card)
-                    .stroke(Stroke::new(1.0_f32, tema.border))
-                    .corner_radius(CornerRadius::same(4))
-                    .show(ui, |ui| {
-                        TableBuilder::new(ui)
-                            .id_salt("tbl_carrito_venta")
-                            .max_scroll_height(tabla_h)
-                            .min_scrolled_height(tabla_h)
-                            .column(Column::initial(88.0).resizable(true))
-                            .column(Column::remainder().at_least(180.0))
-                            .column(Column::initial(56.0))
-                            .column(Column::initial(95.0))
-                            .column(Column::initial(95.0))
-                            .header(26.0, |mut h| {
-                                for t in ["Código", "Descripción del Artículo", "Cant.", "P. Unitario ($)", "Importe ($)"] {
-                                    h.col(|ui| {
-                                        ui_kit::header_tabla_frame(ui, tema);
-                                        ui_kit::header_celda(ui, t);
+                ui_kit::tabla_frame_h(ui, tema, tabla_h + 26.0, |ui| {
+                    TableBuilder::new(ui)
+                        .id_salt("tbl_carrito_venta")
+                        .max_scroll_height(tabla_h)
+                        .min_scrolled_height(tabla_h)
+                        .column(Column::initial(88.0).resizable(true))
+                        .column(Column::remainder().at_least(180.0))
+                        .column(Column::initial(56.0))
+                        .column(Column::initial(95.0))
+                        .column(Column::initial(95.0))
+                        .header(26.0, |mut h| {
+                            for t in ["Código", "Descripción del Artículo", "Cant.", "P. Unitario ($)", "Importe ($)"] {
+                                h.col(|ui| {
+                                    ui_kit::header_tabla_frame(ui, tema);
+                                    ui_kit::header_celda(ui, t);
+                                });
+                            }
+                        })
+                        .body(|body| {
+                            body.rows(25.0, app.venta_carrito.len(), |mut row| {
+                                let idx = row.index();
+                                let item = &app.venta_carrito[idx];
+                                let sel = app.venta_carrito_sel == Some(idx);
+                                let c1 = item.codigo_producto.clone();
+                                let c2 = item.nombre_producto.clone();
+                                let c3 = item.cantidad.to_string();
+                                let c4 = format!("${:.2}", item.precio_unitario);
+                                let c5 = format!("${:.2}", item.importe_linea);
+                                for txt in [c1, c2, c3, c4, c5] {
+                                    row.col(|ui| {
+                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                        if ui.add(egui::Label::new(RichText::new(txt).color(fg).size(12.5)).sense(egui::Sense::click())).clicked() {
+                                            app.venta_carrito_sel = Some(idx);
+                                        }
                                     });
                                 }
-                            })
-                            .body(|body| {
-                                body.rows(25.0, app.venta_carrito.len(), |mut row| {
-                                    let idx = row.index();
-                                    let item = &app.venta_carrito[idx];
-                                    let sel = app.venta_carrito_sel == Some(idx);
-                                    let c1 = item.codigo_producto.clone();
-                                    let c2 = item.nombre_producto.clone();
-                                    let c3 = item.cantidad.to_string();
-                                    let c4 = format!("${:.2}", item.precio_unitario);
-                                    let c5 = format!("${:.2}", item.importe_linea);
-                                    for txt in [c1, c2, c3, c4, c5] {
-                                        row.col(|ui| {
-                                            let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                            if ui.add(egui::Label::new(RichText::new(txt).color(fg).size(12.5)).sense(egui::Sense::click())).clicked() {
-                                                app.venta_carrito_sel = Some(idx);
-                                            }
-                                        });
-                                    }
-                                });
                             });
-                    });
+                        });
+                });
 
                 ui.add_space(6.0);
                 ui_kit::caja_sub(ui, tema, |ui| {
@@ -565,12 +559,12 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
         });
 
         // DERECHA: CATÁLOGO RÁPIDO / ÚLTIMO TICKET + PANEL DE COBRO ELEVENTA
-        ui.allocate_ui(Vec2::new(right_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 // Superior: TabPane Catálogo Rápido / Último Ticket
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ui.horizontal(|ui| {
-                        for (idx, lbl) in [(0, "🔍 Catálogo Rápido (F10)"), (1, "🧾 Último Ticket Emitido")] {
+                        for (idx, lbl) in [(0, "🔍 Catálogo Rápido (F10)"), (1, "📄 Último Ticket Emitido")] {
                             let act = app.venta_tab_derecha == idx;
                             let bg = if act { tema.accent } else { tema.card_alt };
                             let fg = if act { Color32::WHITE } else { tema.text };
@@ -581,7 +575,7 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                     });
                     ui.separator();
 
-                    let cat_h = (avail_h - 335.0).max(145.0);
+                    let cat_h = (avail_h - 365.0).max(130.0);
                     if app.venta_tab_derecha == 0 {
                         ui.horizontal(|ui| {
                             let cat_txt = if app.venta_cat_filtro_idx == 0 {
@@ -625,53 +619,50 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 && (filtro.is_empty() || p.nombre.to_lowercase().contains(&filtro) || p.codigo_barras.to_lowercase().contains(&filtro) || p.codigo_producto.to_lowercase().contains(&filtro))
                         }).cloned().collect();
 
-                        egui::Frame::new()
-                            .fill(tema.card)
-                            .stroke(Stroke::new(1.0_f32, tema.border))
-                            .show(ui, |ui| {
-                                TableBuilder::new(ui)
-                                    .id_salt("tbl_cat_rapido")
-                                    .max_scroll_height(cat_h)
-                                    .min_scrolled_height(cat_h)
-                                    .column(Column::initial(68.0))
-                                    .column(Column::initial(95.0))
-                                    .column(Column::remainder().at_least(120.0))
-                                    .column(Column::initial(62.0))
-                                    .column(Column::initial(48.0))
-                                    .header(24.0, |mut h| {
-                                        for t in ["Código", "Barras", "Producto", "Precio", "Stock"] {
-                                            h.col(|ui| {
-                                                ui_kit::header_tabla_frame(ui, tema);
-                                                ui_kit::header_celda(ui, t);
+                        ui_kit::tabla_frame_h(ui, tema, cat_h + 24.0, |ui| {
+                            TableBuilder::new(ui)
+                                .id_salt("tbl_cat_rapido")
+                                .max_scroll_height(cat_h)
+                                .min_scrolled_height(cat_h)
+                                .column(Column::initial(68.0))
+                                .column(Column::initial(95.0))
+                                .column(Column::remainder().at_least(120.0))
+                                .column(Column::initial(62.0))
+                                .column(Column::initial(48.0))
+                                .header(24.0, |mut h| {
+                                    for t in ["Código", "Barras", "Producto", "Precio", "Stock"] {
+                                        h.col(|ui| {
+                                            ui_kit::header_tabla_frame(ui, tema);
+                                            ui_kit::header_celda(ui, t);
+                                        });
+                                    }
+                                })
+                                .body(|body| {
+                                    body.rows(23.0, filtrados.len(), |mut row| {
+                                        let idx = row.index();
+                                        let p = &filtrados[idx];
+                                        let sel = app.venta_catalogo_sel.as_deref() == Some(&p.codigo_producto);
+                                        let vals = [
+                                            p.codigo_producto.clone(),
+                                            p.codigo_barras.clone(),
+                                            p.nombre.clone(),
+                                            format!("${:.2}", p.precio_venta),
+                                            p.stock_actual.to_string(),
+                                        ];
+                                        for txt in vals {
+                                            row.col(|ui| {
+                                                let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                                let resp = ui.add(egui::Label::new(RichText::new(txt).color(fg).size(11.5)).sense(egui::Sense::click()));
+                                                if resp.double_clicked() {
+                                                    agregar_al_carrito_cant(app, p, 1);
+                                                } else if resp.clicked() {
+                                                    app.venta_catalogo_sel = Some(p.codigo_producto.clone());
+                                                }
                                             });
                                         }
-                                    })
-                                    .body(|body| {
-                                        body.rows(23.0, filtrados.len(), |mut row| {
-                                            let idx = row.index();
-                                            let p = &filtrados[idx];
-                                            let sel = app.venta_catalogo_sel.as_deref() == Some(&p.codigo_producto);
-                                            let vals = [
-                                                p.codigo_producto.clone(),
-                                                p.codigo_barras.clone(),
-                                                p.nombre.clone(),
-                                                format!("${:.2}", p.precio_venta),
-                                                p.stock_actual.to_string(),
-                                            ];
-                                            for txt in vals {
-                                                row.col(|ui| {
-                                                    let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                                    let resp = ui.add(egui::Label::new(RichText::new(txt).color(fg).size(11.5)).sense(egui::Sense::click()));
-                                                    if resp.double_clicked() {
-                                                        agregar_al_carrito_cant(app, p, 1);
-                                                    } else if resp.clicked() {
-                                                        app.venta_catalogo_sel = Some(p.codigo_producto.clone());
-                                                    }
-                                                });
-                                            }
-                                        });
                                     });
-                            });
+                                });
+                        });
                     } else {
                         ScrollArea::vertical().id_salt("scroll_ticket_tab").max_height(cat_h + 30.0).show(ui, |ui| {
                             ui.set_min_height(cat_h + 25.0);
@@ -725,9 +716,10 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
 
                     ui.add_space(6.0);
                     let puede_desc = app.usuario_actual.as_ref().map(|u| u.puede_descuento()).unwrap_or(false);
-                    egui::Grid::new("grid_cobro_eleventa").num_columns(4).spacing([8.0, 6.0]).show(ui, |ui| {
+                    ui.horizontal(|ui| {
                         ui.label(RichText::new("Cliente:").strong());
-                        ui.add(egui::TextEdit::singleline(&mut app.venta_cliente).desired_width(140.0));
+                        ui.add(egui::TextEdit::singleline(&mut app.venta_cliente).desired_width(145.0));
+                        ui.add_space(6.0);
                         ui.label(RichText::new("Forma Pago:").strong());
                         egui::ComboBox::from_id_salt("combo_metodo_pago_eleventa")
                             .width(120.0)
@@ -737,21 +729,22 @@ pub fn render_ventas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                                 ui.selectable_value(&mut app.venta_metodo_pago, "Tarjeta".to_string(), "Tarjeta");
                                 ui.selectable_value(&mut app.venta_metodo_pago, "Transferencia".to_string(), "Transferencia");
                             });
-                        ui.end_row();
-
+                    });
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
                         ui.label(RichText::new("Desc. (%):").strong());
-                        let d_resp = ui.add_enabled(puede_desc, egui::TextEdit::singleline(&mut app.venta_descuento_pct).desired_width(70.0));
+                        let d_resp = ui.add_enabled(puede_desc, egui::TextEdit::singleline(&mut app.venta_descuento_pct).desired_width(68.0));
                         if app.focus_venta_desc {
                             d_resp.request_focus();
                             app.focus_venta_desc = false;
                         }
+                        ui.add_space(10.0);
                         ui.label(RichText::new("Pagó con ($):").strong());
                         let p_resp = ui.add_enabled(es_efectivo, egui::TextEdit::singleline(&mut app.venta_pago_recibido).hint_text("F11 · Efectivo").desired_width(120.0));
                         if app.focus_venta_pago && es_efectivo {
                             p_resp.request_focus();
                             app.focus_venta_pago = false;
                         }
-                        ui.end_row();
                     });
 
                     ui.add_space(4.0);

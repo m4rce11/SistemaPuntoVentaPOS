@@ -109,6 +109,14 @@ fn inferir_unidad(cantidad: &str) -> String {
     }
 }
 
+pub fn sin_cero_neg(v: f64) -> f64 {
+    if v == 0.0 || v.abs() < 0.0005 {
+        0.0
+    } else {
+        v
+    }
+}
+
 pub fn recortar(txt: &str, max: usize) -> String {
     let chars: Vec<char> = txt.chars().collect();
     if chars.len() <= max {
@@ -158,8 +166,8 @@ pub fn generar_resumen_ejecutivo_ia(
         }
     }
 
-    let ingresos_totales: f64 = ventas.iter().map(|v| v.total).sum();
-    let total_reembolsado: f64 = devoluciones.iter().map(|d| d.total_reembolsado).sum();
+    let ingresos_totales = sin_cero_neg(ventas.iter().map(|v| v.total).sum());
+    let total_reembolsado = sin_cero_neg(devoluciones.iter().map(|d| d.total_reembolsado).sum());
 
     format!(
         "========================================================================\n\
@@ -179,7 +187,7 @@ pub fn generar_resumen_ejecutivo_ia(
         alertas_stock,
         valor_costo,
         valor_venta,
-        (valor_venta - valor_costo).max(0.0),
+        sin_cero_neg((valor_venta - valor_costo).max(0.0)),
         ventas.len(),
         ingresos_totales,
         devoluciones.len(),
@@ -374,8 +382,8 @@ pub fn generar_reporte_texto(
 
     match tipo {
         "Ventas" => {
-            let total_v: f64 = ventas.iter().map(|v| v.total).sum();
-            let total_com: f64 = ventas.iter().map(|v| v.impuestos).sum();
+            let total_v = sin_cero_neg(ventas.iter().map(|v| v.total).sum());
+            let total_com = sin_cero_neg(ventas.iter().map(|v| v.impuestos).sum());
             sb.push_str(&format!(
                 "Tickets: {} | Total Vendido: ${:.2} | Com. Tarjeta: ${:.2}\n------------------------------------------------------------------------\n",
                 ventas.len(), total_v, total_com
@@ -388,11 +396,13 @@ pub fn generar_reporte_texto(
             }
         }
         "Inventario" => {
-            let valor: f64 = productos
-                .iter()
-                .filter(|p| p.esta_activo())
-                .map(|p| (p.stock_actual as f64) * p.precio_venta)
-                .sum();
+            let valor = sin_cero_neg(
+                productos
+                    .iter()
+                    .filter(|p| p.esta_activo())
+                    .map(|p| (p.stock_actual as f64) * p.precio_venta)
+                    .sum(),
+            );
             sb.push_str(&format!(
                 "Productos: {} | Valor Venta Total: ${:.2}\n------------------------------------------------------------------------\n",
                 productos.len(), valor
@@ -410,7 +420,7 @@ pub fn generar_reporte_texto(
             }
         }
         "Devoluciones" => {
-            let total_d: f64 = devoluciones.iter().map(|d| d.total_reembolsado).sum();
+            let total_d = sin_cero_neg(devoluciones.iter().map(|d| d.total_reembolsado).sum());
             sb.push_str(&format!(
                 "Devoluciones: {} | Total Reembolsado: ${:.2}\n------------------------------------------------------------------------\n",
                 devoluciones.len(), total_d

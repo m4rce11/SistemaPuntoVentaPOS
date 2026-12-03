@@ -7,7 +7,12 @@ pub fn panel_caja(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnOnc
         .stroke(Stroke::new(1.0_f32, tema.border))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(10.0)
-        .show(ui, add_contents);
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                add_contents(ui);
+            });
+        });
 }
 
 pub fn caja_sub(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnOnce(&mut egui::Ui)) {
@@ -16,7 +21,12 @@ pub fn caja_sub(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnOnce(
         .stroke(Stroke::new(1.0_f32, tema.border))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(8.0)
-        .show(ui, add_contents);
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                add_contents(ui);
+            });
+        });
 }
 
 pub fn caja_escaner(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnOnce(&mut egui::Ui)) {
@@ -25,7 +35,32 @@ pub fn caja_escaner(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnO
         .stroke(Stroke::new(1.5_f32, tema.accent))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, add_contents);
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                add_contents(ui);
+            });
+        });
+}
+
+#[allow(dead_code)]
+pub fn tabla_frame(ui: &mut egui::Ui, tema: ColoresTema, add_contents: impl FnOnce(&mut egui::Ui)) {
+    tabla_frame_h(ui, tema, 0.0, add_contents);
+}
+
+pub fn tabla_frame_h(ui: &mut egui::Ui, tema: ColoresTema, min_h: f32, add_contents: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(tema.card)
+        .stroke(Stroke::new(1.0_f32, tema.border))
+        .corner_radius(CornerRadius::same(4))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            if min_h > 0.0 {
+                ui.set_min_height(min_h);
+            }
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            add_contents(ui);
+        });
 }
 
 pub fn tarjeta_kpi(ui: &mut egui::Ui, tema: ColoresTema, titulo: &str, valor: &str, color_valor: Color32) {
@@ -35,10 +70,12 @@ pub fn tarjeta_kpi(ui: &mut egui::Ui, tema: ColoresTema, titulo: &str, valor: &s
         .corner_radius(CornerRadius::same(8))
         .inner_margin(12.0)
         .show(ui, |ui| {
-            ui.set_min_width(180.0);
-            ui.label(RichText::new(titulo).size(11.0).strong().color(tema.muted));
-            ui.add_space(3.0);
-            ui.label(RichText::new(valor).size(20.0).strong().color(color_valor));
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(titulo).size(11.0).strong().color(tema.muted));
+                ui.add_space(3.0);
+                ui.label(RichText::new(valor).size(20.0).strong().color(color_valor));
+            });
         });
 }
 
@@ -117,11 +154,17 @@ pub fn boton_cobrar_eleventa(ui: &mut egui::Ui, texto: &str) -> egui::Response {
 }
 
 pub fn header_tabla_frame(ui: &mut egui::Ui, tema: ColoresTema) {
-    ui.painter().rect_filled(ui.max_rect(), 0.0, tema.table_header);
+    let rect = ui.max_rect();
+    ui.painter().rect_filled(rect, 0.0, tema.table_header);
+    ui.painter().line_segment(
+        [rect.right_top(), rect.right_bottom()],
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 45)),
+    );
 }
 
 pub fn header_celda(ui: &mut egui::Ui, texto: &str) {
     ui.horizontal_centered(|ui| {
+        ui.add_space(6.0);
         ui.label(RichText::new(texto).strong().size(12.0).color(Color32::WHITE));
     });
 }

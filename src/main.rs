@@ -11,6 +11,23 @@ mod ui_kit;
 use app::PosApp;
 use eframe::egui;
 
+fn configurar_fuentes(ctx: &egui::Context) {
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\seguisym.ttf") {
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert(
+            "segoe_symbol".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+            fam.push("segoe_symbol".to_owned());
+        }
+        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+            fam.push("segoe_symbol".to_owned());
+        }
+        ctx.set_fonts(fonts);
+    }
+}
+
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -23,6 +40,9 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Punto de Venta POS",
         options,
-        Box::new(|_cc| Ok(Box::new(PosApp::new()))),
+        Box::new(|cc| {
+            configurar_fuentes(&cc.egui_ctx);
+            Ok(Box::new(PosApp::new()))
+        }),
     )
 }

@@ -39,16 +39,16 @@ pub fn render_productos(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) 
 
 fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     let total_w = ui.available_width();
-    let left_w = 375.0_f32.min(total_w * 0.36);
+    let left_w = (total_w * 0.32).clamp(365.0, 410.0);
     let right_w = (total_w - left_w - 12.0).max(400.0);
     let avail_h = ui.available_height();
 
     ui.horizontal_top(|ui| {
-        ui.allocate_ui(Vec2::new(left_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.set_min_height(avail_h - 16.0);
                 ui_kit::caja_escaner(ui, tema, |ui| {
-                    ui.label(RichText::new("🔫 Lector de Código de Barras (USB / Manual + Enter):").strong().color(tema.accent));
+                    ui.label(RichText::new("▸ Lector de Código de Barras (USB / Manual + Enter):").strong().color(tema.accent));
                     ui.horizontal(|ui| {
                         let r = ui.add(egui::TextEdit::singleline(&mut app.prod_barras).hint_text("Escanee código de barras aquí...").desired_width(235.0));
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -112,31 +112,36 @@ fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: Colo
                 ui.add_space(4.0);
                 egui::Grid::new("grid_precios_prod").num_columns(4).spacing([6.0, 6.0]).show(ui, |ui| {
                     ui.label("P. Compra ($):");
-                    ui.add(egui::TextEdit::singleline(&mut app.prod_precio_compra).hint_text("0.00").desired_width(72.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.prod_precio_compra).hint_text("0.00").desired_width(62.0));
                     ui.label("P. Venta ($):");
-                    ui.add(egui::TextEdit::singleline(&mut app.prod_precio_venta).hint_text("0.00").desired_width(72.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.prod_precio_venta).hint_text("0.00").desired_width(62.0));
                     ui.end_row();
                     ui.label("Stock Inicial:");
-                    ui.add(egui::TextEdit::singleline(&mut app.prod_stock).desired_width(72.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.prod_stock).desired_width(62.0));
                     ui.label("Stock Mín.:");
-                    ui.add(egui::TextEdit::singleline(&mut app.prod_stock_min).desired_width(72.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.prod_stock_min).desired_width(62.0));
                     ui.end_row();
                 });
 
                 ui.add_space(8.0);
                 let puede_baja = app.usuario_actual.as_ref().map(|u| u.puede_baja_productos()).unwrap_or(false);
-                ui.columns(2, |c| {
-                    if c[0].add_sized([c[0].available_width(), 30.0], egui::Button::new(RichText::new("Guardar Nuevo").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0x16, 0xa3, 0x4a))).clicked() {
+                let bw = ((ui.available_width() - 6.0) * 0.5).max(80.0);
+                ui.horizontal(|ui| {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Guardar Nuevo").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0x16, 0xa3, 0x4a))).clicked() {
                         guardar_producto(app, false);
                     }
-                    if c[1].add_sized([c[1].available_width(), 30.0], egui::Button::new(RichText::new("Modificar").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Modificar").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
                         guardar_producto(app, true);
                     }
                 });
                 ui.add_space(5.0);
-                ui.columns(2, |c| {
-                    if c[0].add_enabled_ui(puede_baja, |ui| {
-                        ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Baja Lógica / Reactivar").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0xdc, 0x26, 0x26)))
+                ui.horizontal(|ui| {
+                    if ui.add_enabled_ui(puede_baja, |ui| {
+                        ui.add_sized(
+                            [bw, 30.0],
+                            egui::Button::new(RichText::new("Baja Lógica / Reactivar").strong().color(Color32::WHITE))
+                                .fill(Color32::from_rgb(0xdc, 0x26, 0x26)),
+                        )
                     }).inner.clicked() {
                         if let Some(cod) = app.prod_seleccionado.clone() {
                             if let Some(mut p) = app.productos.iter().find(|x| x.codigo_producto == cod).cloned() {
@@ -146,7 +151,7 @@ fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: Colo
                             }
                         }
                     }
-                    if c[1].add_sized([c[1].available_width(), 30.0], egui::Button::new(RichText::new("Nuevo Escaneo").strong().color(tema.text)).fill(tema.card_alt).stroke(Stroke::new(1.0_f32, tema.border))).clicked() {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Nuevo Escaneo").strong().color(tema.text)).fill(tema.card_alt).stroke(Stroke::new(1.0_f32, tema.border))).clicked() {
                         app.prod_seleccionado = None;
                         app.prod_codigo = app.generar_siguiente_codigo_producto();
                         app.prod_barras.clear();
@@ -161,7 +166,7 @@ fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: Colo
             });
         });
 
-        ui.allocate_ui(Vec2::new(right_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ui.horizontal(|ui| {
@@ -178,12 +183,12 @@ fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: Colo
                             }
                         });
                         ui.label("Estado:");
-                        egui::ComboBox::from_id_salt("combo_flt_est_prod").width(105.0).selected_text(&app.prod_filtro_estado).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("combo_flt_est_prod").width(100.0).selected_text(&app.prod_filtro_estado).show_ui(ui, |ui| {
                             for e in ["Todos", "Activo", "Inactivo"] {
                                 ui.selectable_value(&mut app.prod_filtro_estado, e.to_string(), e);
                             }
                         });
-                        ui.add(egui::TextEdit::singleline(&mut app.prod_filtro).hint_text("Buscar por código, EAN-13 o nombre...").desired_width(210.0));
+                        ui.add(egui::TextEdit::singleline(&mut app.prod_filtro).hint_text("Buscar por código, EAN-13 o nombre...").desired_width(ui.available_width()));
                     });
                 });
 
@@ -196,8 +201,8 @@ fn render_productos_tab_catalogo(app: &mut PosApp, ui: &mut egui::Ui, tema: Colo
                         && (f.is_empty() || p.nombre.to_lowercase().contains(&f) || p.codigo_barras.to_lowercase().contains(&f) || p.codigo_producto.to_lowercase().contains(&f))
                 }).cloned().collect();
 
-                let tbl_h = (avail_h - 80.0).max(200.0);
-                egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+                let tbl_h = (avail_h - 90.0).max(200.0);
+                ui_kit::tabla_frame_h(ui, tema, tbl_h + 26.0, |ui| {
                     TableBuilder::new(ui)
                         .id_salt("tbl_prods_full")
                         .max_scroll_height(tbl_h)
@@ -269,17 +274,21 @@ fn render_productos_tab_categorias(app: &mut PosApp, ui: &mut egui::Ui, tema: Co
         cols[0].vertical(|ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.label(RichText::new("Categorías Comerciales").size(15.0).strong());
-                egui::Grid::new("grid_cats_crud").num_columns(4).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
                     ui.label("ID:");
-                    ui.add(egui::TextEdit::singleline(&mut app.cat_id).hint_text("Ej. CAT-21").desired_width(110.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.cat_id).hint_text("Ej. CAT-21").desired_width(105.0));
+                    ui.add_space(8.0);
                     ui.label("Pasillo:");
-                    ui.add(egui::TextEdit::singleline(&mut app.cat_pasillo).hint_text("Ej. Pasillo 13").desired_width(130.0));
-                    ui.end_row();
+                    ui.add(egui::TextEdit::singleline(&mut app.cat_pasillo).hint_text("Ej. Pasillo 13").desired_width(150.0));
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
                     ui.label("Nombre:");
-                    ui.add(egui::TextEdit::singleline(&mut app.cat_nombre).desired_width(180.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.cat_nombre).desired_width(175.0));
+                    ui.add_space(8.0);
                     ui.label("Descripción:");
-                    ui.add(egui::TextEdit::singleline(&mut app.cat_desc).desired_width(180.0));
-                    ui.end_row();
+                    ui.add(egui::TextEdit::singleline(&mut app.cat_desc).desired_width(ui.available_width()));
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -300,35 +309,37 @@ fn render_productos_tab_categorias(app: &mut PosApp, ui: &mut egui::Ui, tema: Co
                     }
                 });
                 ui.add_space(6.0);
-                let h = (avail_h - 180.0).max(160.0);
-                TableBuilder::new(ui)
-                    .id_salt("tbl_cats")
-                    .max_scroll_height(h).min_scrolled_height(h)
-                    .column(Column::initial(70.0)).column(Column::remainder()).column(Column::initial(95.0)).column(Column::initial(70.0))
-                    .header(24.0, |mut hdr| {
-                        for t in ["ID", "Categoría", "Pasillo", "Estado"] {
-                            hdr.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
-                        }
-                    })
-                    .body(|body| {
-                        body.rows(22.0, app.categorias.len(), |mut row| {
-                            let idx = row.index();
-                            let c = &app.categorias[idx];
-                            let sel = app.cat_sel_id.as_deref() == Some(&c.id_categoria);
-                            for t in [&c.id_categoria, &c.nombre_categoria, &c.pasillo, &c.estado] {
-                                row.col(|ui| {
-                                    let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                    if ui.add(egui::Label::new(RichText::new(t).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
-                                        app.cat_sel_id = Some(c.id_categoria.clone());
-                                        app.cat_id = c.id_categoria.clone();
-                                        app.cat_nombre = c.nombre_categoria.clone();
-                                        app.cat_desc = c.descripcion.clone();
-                                        app.cat_pasillo = c.pasillo.clone();
-                                    }
-                                });
+                let h = (avail_h - 190.0).max(160.0);
+                ui_kit::tabla_frame_h(ui, tema, h + 24.0, |ui| {
+                    TableBuilder::new(ui)
+                        .id_salt("tbl_cats")
+                        .max_scroll_height(h).min_scrolled_height(h)
+                        .column(Column::initial(70.0)).column(Column::remainder()).column(Column::initial(95.0)).column(Column::initial(70.0))
+                        .header(24.0, |mut hdr| {
+                            for t in ["ID", "Categoría", "Pasillo", "Estado"] {
+                                hdr.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
                             }
+                        })
+                        .body(|body| {
+                            body.rows(22.0, app.categorias.len(), |mut row| {
+                                let idx = row.index();
+                                let c = &app.categorias[idx];
+                                let sel = app.cat_sel_id.as_deref() == Some(&c.id_categoria);
+                                for t in [&c.id_categoria, &c.nombre_categoria, &c.pasillo, &c.estado] {
+                                    row.col(|ui| {
+                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                        if ui.add(egui::Label::new(RichText::new(t).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
+                                            app.cat_sel_id = Some(c.id_categoria.clone());
+                                            app.cat_id = c.id_categoria.clone();
+                                            app.cat_nombre = c.nombre_categoria.clone();
+                                            app.cat_desc = c.descripcion.clone();
+                                            app.cat_pasillo = c.pasillo.clone();
+                                        }
+                                    });
+                                }
+                            });
                         });
-                    });
+                });
             });
         });
 
@@ -336,22 +347,26 @@ fn render_productos_tab_categorias(app: &mut PosApp, ui: &mut egui::Ui, tema: Co
         cols[1].vertical(|ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.label(RichText::new("Subcategorías (Mínimo 2 por Categoría)").size(15.0).strong());
-                egui::Grid::new("grid_subs_crud").num_columns(4).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
                     ui.label("ID Sub:");
-                    ui.add(egui::TextEdit::singleline(&mut app.sub_id).hint_text("Ej. SUB-41").desired_width(110.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.sub_id).hint_text("Ej. SUB-41").desired_width(105.0));
+                    ui.add_space(8.0);
                     ui.label("Categoría:");
                     let c_txt = app.categorias.get(app.sub_cat_idx).map(|c| c.nombre_categoria.clone()).unwrap_or_default();
-                    egui::ComboBox::from_id_salt("combo_sub_padre").width(150.0).selected_text(c_txt).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("combo_sub_padre").width(180.0).selected_text(c_txt).show_ui(ui, |ui| {
                         for (i, c) in app.categorias.iter().enumerate() {
                             ui.selectable_value(&mut app.sub_cat_idx, i, &c.nombre_categoria);
                         }
                     });
-                    ui.end_row();
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
                     ui.label("Nombre:");
-                    ui.add(egui::TextEdit::singleline(&mut app.sub_nombre).desired_width(180.0));
+                    ui.add(egui::TextEdit::singleline(&mut app.sub_nombre).desired_width(175.0));
+                    ui.add_space(8.0);
                     ui.label("Descripción:");
-                    ui.add(egui::TextEdit::singleline(&mut app.sub_desc).desired_width(180.0));
-                    ui.end_row();
+                    ui.add(egui::TextEdit::singleline(&mut app.sub_desc).desired_width(ui.available_width()));
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -374,34 +389,36 @@ fn render_productos_tab_categorias(app: &mut PosApp, ui: &mut egui::Ui, tema: Co
                     }
                 });
                 ui.add_space(6.0);
-                let h = (avail_h - 180.0).max(160.0);
-                TableBuilder::new(ui)
-                    .id_salt("tbl_subs")
-                    .max_scroll_height(h).min_scrolled_height(h)
-                    .column(Column::initial(70.0)).column(Column::initial(70.0)).column(Column::remainder()).column(Column::initial(70.0))
-                    .header(24.0, |mut hdr| {
-                        for t in ["ID Sub.", "ID Cat.", "Nombre Subcategoría", "Estado"] {
-                            hdr.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
-                        }
-                    })
-                    .body(|body| {
-                        body.rows(22.0, app.subcategorias.len(), |mut row| {
-                            let idx = row.index();
-                            let s = &app.subcategorias[idx];
-                            let sel = app.sub_sel_id.as_deref() == Some(&s.id_subcategoria);
-                            for t in [&s.id_subcategoria, &s.id_categoria, &s.nombre_subcategoria, &s.estado] {
-                                row.col(|ui| {
-                                    let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                    if ui.add(egui::Label::new(RichText::new(t).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
-                                        app.sub_sel_id = Some(s.id_subcategoria.clone());
-                                        app.sub_id = s.id_subcategoria.clone();
-                                        app.sub_nombre = s.nombre_subcategoria.clone();
-                                        app.sub_desc = s.descripcion.clone();
-                                    }
-                                });
+                let h = (avail_h - 190.0).max(160.0);
+                ui_kit::tabla_frame_h(ui, tema, h + 24.0, |ui| {
+                    TableBuilder::new(ui)
+                        .id_salt("tbl_subs")
+                        .max_scroll_height(h).min_scrolled_height(h)
+                        .column(Column::initial(70.0)).column(Column::initial(70.0)).column(Column::remainder()).column(Column::initial(70.0))
+                        .header(24.0, |mut hdr| {
+                            for t in ["ID Sub.", "ID Cat.", "Nombre Subcategoría", "Estado"] {
+                                hdr.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
                             }
+                        })
+                        .body(|body| {
+                            body.rows(22.0, app.subcategorias.len(), |mut row| {
+                                let idx = row.index();
+                                let s = &app.subcategorias[idx];
+                                let sel = app.sub_sel_id.as_deref() == Some(&s.id_subcategoria);
+                                for t in [&s.id_subcategoria, &s.id_categoria, &s.nombre_subcategoria, &s.estado] {
+                                    row.col(|ui| {
+                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                        if ui.add(egui::Label::new(RichText::new(t).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
+                                            app.sub_sel_id = Some(s.id_subcategoria.clone());
+                                            app.sub_id = s.id_subcategoria.clone();
+                                            app.sub_nombre = s.nombre_subcategoria.clone();
+                                            app.sub_desc = s.descripcion.clone();
+                                        }
+                                    });
+                                }
+                            });
                         });
-                    });
+                });
             });
         });
     });
@@ -480,7 +497,7 @@ fn guardar_producto(app: &mut PosApp, es_edicion: bool) {
 pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     ui_kit::panel_caja(ui, tema, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("🔫 Código / EAN-13:").strong());
+            ui.label(RichText::new("▸ Código / EAN-13:").strong());
             ui.add(egui::TextEdit::singleline(&mut app.inv_cod_producto).hint_text("Escanee o seleccione").desired_width(155.0));
             if ui_kit::boton_secundario(ui, tema, "Localizar").clicked() {
                 let c = app.inv_cod_producto.trim();
@@ -494,7 +511,7 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
             ui.label(RichText::new(&app.inv_info_prod).strong().color(tema.accent));
         });
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Tipo Movimiento:").strong());
             egui::ComboBox::from_id_salt("combo_tipo_mov2").width(125.0).selected_text(&app.inv_tipo_mov).show_ui(ui, |ui| {
                 ui.selectable_value(&mut app.inv_tipo_mov, "Entrada".to_string(), "Entrada");
@@ -559,7 +576,7 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
     });
 
     let avail_h = ui.available_height();
-    let half_h = ((avail_h - 45.0) * 0.48).max(130.0);
+    let half_h = ((avail_h - 85.0) * 0.5).max(120.0);
 
     let filtrados: Vec<Producto> = app.productos.iter().filter(|p| {
         match app.inv_filtro_estado.as_str() {
@@ -569,7 +586,7 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
         }
     }).cloned().collect();
 
-    egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+    ui_kit::tabla_frame_h(ui, tema, half_h + 24.0, |ui| {
         TableBuilder::new(ui)
             .id_salt("tbl_existencias")
             .max_scroll_height(half_h).min_scrolled_height(half_h)
@@ -585,11 +602,19 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
                     let idx = row.index();
                     let p = &filtrados[idx];
                     let sel = app.inv_cod_producto.eq_ignore_ascii_case(&p.codigo_producto);
-                    let sem = if p.tiene_bajo_stock() { "🔴 BAJO STOCK" } else { "🟢 ÓPTIMO" };
-                    for t in [p.codigo_producto.clone(), p.codigo_barras.clone(), p.nombre.clone(), p.stock_actual.to_string(), p.stock_minimo.to_string(), sem.to_string()] {
+                    let bajo = p.tiene_bajo_stock();
+                    let sem = if bajo { "▲ BAJO STOCK" } else { "● ÓPTIMO" };
+                    for (col_i, t) in [p.codigo_producto.clone(), p.codigo_barras.clone(), p.nombre.clone(), p.stock_actual.to_string(), p.stock_minimo.to_string(), sem.to_string()].into_iter().enumerate() {
                         row.col(|ui| {
                             let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                            if ui.add(egui::Label::new(RichText::new(t).color(fg).size(12.0)).sense(egui::Sense::click())).clicked() {
+                            let txt_col = if col_i == 5 && !sel {
+                                if bajo { Color32::from_rgb(0xdc, 0x26, 0x26) } else { Color32::from_rgb(0x16, 0xa3, 0x4a) }
+                            } else {
+                                fg
+                            };
+                            let mut rt = RichText::new(t).color(txt_col).size(12.0);
+                            if col_i == 5 { rt = rt.strong(); }
+                            if ui.add(egui::Label::new(rt).sense(egui::Sense::click())).clicked() {
                                 app.inv_cod_producto = p.codigo_producto.clone();
                                 app.inv_info_prod = format!("{} | Stock: {} (Mín: {})", p.nombre, p.stock_actual, p.stock_minimo);
                                 app.inv_stock_min_edit = p.stock_minimo.to_string();
@@ -602,7 +627,7 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
 
     ui.add_space(6.0);
     ui.label(RichText::new("Bitácora Histórica de Entradas, Salidas y Ajustes en Base de Datos:").strong());
-    egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+    ui_kit::tabla_frame_h(ui, tema, half_h + 24.0, |ui| {
         TableBuilder::new(ui)
             .id_salt("tbl_movs_inv")
             .max_scroll_height(half_h).min_scrolled_height(half_h)
@@ -635,7 +660,7 @@ pub fn render_inventario(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema)
 
 pub fn render_devoluciones(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     ui_kit::panel_caja(ui, tema, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Folio Venta:").strong());
             ui.add(egui::TextEdit::singleline(&mut app.dev_folio_buscar).hint_text("Ej. VTA-...").desired_width(135.0));
             if ui_kit::boton_secundario(ui, tema, "Consultar").clicked() {
@@ -663,13 +688,13 @@ pub fn render_devoluciones(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTem
     let left_w = (total_w - 470.0).max(460.0);
     let right_w = (total_w - left_w - 12.0).max(420.0);
     let avail_h = ui.available_height();
-    let half_h = ((avail_h - 60.0) * 0.48).max(140.0);
+    let half_h = ((avail_h - 95.0) * 0.5).max(120.0);
 
     ui.horizontal_top(|ui| {
-        ui.allocate_ui(Vec2::new(left_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new("1. Seleccione la Venta Registrada:").strong());
-                egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+                ui_kit::tabla_frame_h(ui, tema, half_h + 24.0, |ui| {
                     TableBuilder::new(ui)
                         .id_salt("tbl_ventas_dev")
                         .max_scroll_height(half_h).min_scrolled_height(half_h)
@@ -704,7 +729,7 @@ pub fn render_devoluciones(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTem
                     app.detalles_venta.iter().filter(|d| d.folio_venta == *f).cloned().collect()
                 }).unwrap_or_default();
 
-                egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+                ui_kit::tabla_frame_h(ui, tema, half_h + 24.0, |ui| {
                     TableBuilder::new(ui)
                         .id_salt("tbl_det_dev")
                         .max_scroll_height(half_h).min_scrolled_height(half_h)
@@ -735,10 +760,10 @@ pub fn render_devoluciones(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTem
             });
         });
 
-        ui.allocate_ui(Vec2::new(right_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Historial de Devoluciones Aplicadas:").strong());
-                egui::Frame::new().fill(tema.card).stroke(Stroke::new(1.0_f32, tema.border)).show(ui, |ui| {
+                ui_kit::tabla_frame_h(ui, tema, half_h + 24.0, |ui| {
                     TableBuilder::new(ui)
                         .id_salt("tbl_hist_devs")
                         .max_scroll_height(half_h).min_scrolled_height(half_h)
@@ -967,7 +992,7 @@ pub fn render_ia(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
             }
         });
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("API Key Google Gemini (Opcional):");
             ui.add(egui::TextEdit::singleline(&mut app.ia_api_key).password(true).hint_text("Opcional: si se deja vacío opera 100% con el Motor IA Local.").desired_width(f32::INFINITY));
         });
@@ -987,7 +1012,7 @@ pub fn render_ia(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     ui.add_space(6.0);
     ui_kit::panel_caja(ui, tema, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("🤖 Chat Empresarial:").strong());
+            ui.label(RichText::new("✦ Chat Empresarial:").strong());
             let r = ui.add(egui::TextEdit::singleline(&mut app.ia_pregunta).hint_text("Escriba su consulta (ej. ¿Qué productos tienen stock bajo?, ¿Cuánto llevamos vendido hoy?)...").desired_width(ui.available_width() - 155.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if ui_kit::boton_exito(ui, "Enviar Consulta ➔").clicked() || enter {
@@ -1004,13 +1029,14 @@ pub fn render_ia(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
 pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     let hoy = Local::now().format("%Y-%m-%d").to_string();
     let ventas_hoy: Vec<Venta> = app.ventas.iter().filter(|v| v.fecha == hoy).cloned().collect();
-    let total_hoy: f64 = ventas_hoy.iter().map(|v| v.total).sum();
-    let efectivo_hoy: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Efectivo")).map(|v| v.total).sum();
-    let tarjeta_hoy: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Tarjeta")).map(|v| v.total).sum();
-    let transf_hoy: f64 = ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Transferencia")).map(|v| v.total).sum();
-    let dev_hoy: f64 = app.devoluciones.iter().filter(|d| d.fecha == hoy).map(|d| d.total_reembolsado).sum();
-    let esperado_caja = app.fondo_caja_inicial + efectivo_hoy - dev_hoy;
-    let ingresos_netos: f64 = app.ventas.iter().map(|v| v.total).sum::<f64>() - app.devoluciones.iter().map(|d| d.total_reembolsado).sum::<f64>();
+    let z = services::sin_cero_neg;
+    let total_hoy = z(ventas_hoy.iter().map(|v| v.total).sum());
+    let efectivo_hoy = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Efectivo")).map(|v| v.total).sum());
+    let tarjeta_hoy = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Tarjeta")).map(|v| v.total).sum());
+    let transf_hoy = z(ventas_hoy.iter().filter(|v| v.metodo_pago.eq_ignore_ascii_case("Transferencia")).map(|v| v.total).sum());
+    let dev_hoy = z(app.devoluciones.iter().filter(|d| d.fecha == hoy).map(|d| d.total_reembolsado).sum());
+    let esperado_caja = z(app.fondo_caja_inicial + efectivo_hoy - dev_hoy);
+    let ingresos_netos = z(app.ventas.iter().map(|v| v.total).sum::<f64>() - app.devoluciones.iter().map(|d| d.total_reembolsado).sum::<f64>());
     let prod_activos = app.productos.iter().filter(|p| p.esta_activo()).count();
     let alertas_stock = app.productos.iter().filter(|p| p.tiene_bajo_stock()).count();
     let puede_fondo = app.usuario_actual.as_ref().map(|u| u.puede_editar_fondo_caja()).unwrap_or(false);
@@ -1024,7 +1050,7 @@ pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                 ui.label(RichText::new(format!("Cajero en turno: {}", cajero_nom)).size(13.0).color(tema.muted));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui_kit::boton_primario(ui, tema, "🧾 Generar Corte del Día").clicked() {
+                if ui_kit::boton_primario(ui, tema, "📄 Generar Corte del Día").clicked() {
                     app.regenerar_resumen_corte();
                     app.mostrar_alerta("Corte del Día", "Resumen de corte actualizado correctamente.");
                 }
@@ -1064,7 +1090,7 @@ pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     let avail_h = ui.available_height();
 
     ui.horizontal_top(|ui| {
-        ui.allocate_ui(Vec2::new(left_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ui.label(RichText::new("Balance de Caja (Jornada de Hoy)").size(14.0).strong().color(tema.accent));
@@ -1081,9 +1107,11 @@ pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                         mini_card(&mut c[1], tema, "Devoluciones Hoy", &format!("-${:.2}", dev_hoy), Color32::from_rgb(0xdc, 0x26, 0x26));
                         mini_card(&mut c[2], tema, "Efectivo Esperado Caja", &format!("${:.2}", esperado_caja), Color32::from_rgb(0x0e, 0xa5, 0xe9));
                         egui::Frame::new().fill(tema.lcd_bg).corner_radius(CornerRadius::same(6)).inner_margin(8.0).show(&mut c[3], |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new("Neto del Día").size(11.0).strong().color(Color32::from_rgb(0x94, 0xa3, 0xb8)));
-                            ui.label(RichText::new(format!("${:.2}", total_hoy - dev_hoy)).size(17.0).strong().color(Color32::from_rgb(0x4a, 0xde, 0x80)));
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(RichText::new("Neto del Día").size(11.0).strong().color(Color32::from_rgb(0x94, 0xa3, 0xb8)));
+                                ui.label(RichText::new(format!("${:.2}", z(total_hoy - dev_hoy))).size(17.0).strong().color(Color32::from_rgb(0x4a, 0xde, 0x80)));
+                            });
                         });
                     });
                 });
@@ -1091,38 +1119,40 @@ pub fn render_corte(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
                 ui.add_space(8.0);
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ui.label(RichText::new("Tickets Cobrados en la Jornada de Hoy").size(13.5).strong().color(tema.accent));
-                    let th = (avail_h - 210.0).max(120.0);
-                    TableBuilder::new(ui)
-                        .id_salt("tbl_ventas_corte")
-                        .max_scroll_height(th).min_scrolled_height(th)
-                        .column(Column::initial(105.0)).column(Column::initial(65.0)).column(Column::initial(105.0))
-                        .column(Column::remainder()).column(Column::initial(80.0)).column(Column::initial(75.0)).column(Column::initial(85.0))
-                        .header(24.0, |mut h| {
-                            for t in ["Folio", "Hora", "Cajero", "Cliente", "Pago", "Total ($)", "Estado"] {
-                                h.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
-                            }
-                        })
-                        .body(|body| {
-                            body.rows(22.0, ventas_hoy.len(), |mut row| {
-                                let idx = row.index();
-                                let v = &ventas_hoy[idx];
-                                for t in [v.folio_venta.clone(), v.hora.clone(), v.cajero.clone(), v.cliente.clone(), v.metodo_pago.clone(), format!("${:.2}", v.total), v.estado.clone()] {
-                                    row.col(|ui| {
-                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, false);
-                                        ui.label(RichText::new(t).color(fg).size(11.5));
-                                    });
+                    let th = (avail_h - 255.0).max(110.0);
+                    ui_kit::tabla_frame_h(ui, tema, th + 24.0, |ui| {
+                        TableBuilder::new(ui)
+                            .id_salt("tbl_ventas_corte")
+                            .max_scroll_height(th).min_scrolled_height(th)
+                            .column(Column::initial(105.0)).column(Column::initial(65.0)).column(Column::initial(105.0))
+                            .column(Column::remainder()).column(Column::initial(80.0)).column(Column::initial(75.0)).column(Column::initial(85.0))
+                            .header(24.0, |mut h| {
+                                for t in ["Folio", "Hora", "Cajero", "Cliente", "Pago", "Total ($)", "Estado"] {
+                                    h.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
                                 }
+                            })
+                            .body(|body| {
+                                body.rows(22.0, ventas_hoy.len(), |mut row| {
+                                    let idx = row.index();
+                                    let v = &ventas_hoy[idx];
+                                    for t in [v.folio_venta.clone(), v.hora.clone(), v.cajero.clone(), v.cliente.clone(), v.metodo_pago.clone(), format!("${:.2}", v.total), v.estado.clone()] {
+                                        row.col(|ui| {
+                                            let fg = ui_kit::fila_tabla_bg(ui, tema, idx, false);
+                                            ui.label(RichText::new(t).color(fg).size(11.5));
+                                        });
+                                    }
+                                });
                             });
-                        });
+                    });
                 });
             });
         });
 
-        ui.allocate_ui(Vec2::new(right_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.vertical(|ui| {
                 ui_kit::panel_caja(ui, tema, |ui| {
                     ui.label(RichText::new("Resumen Imprimible de Corte de Caja").size(13.5).strong().color(tema.accent));
-                    let rh = (avail_h - 215.0).max(140.0);
+                    let rh = (avail_h - 235.0).max(130.0);
                     ScrollArea::vertical().id_salt("scroll_corte_res").max_height(rh).show(ui, |ui| {
                         ui.set_min_height(rh - 6.0);
                         ui.label(RichText::new(&app.corte_resumen).monospace().size(11.5));
@@ -1212,19 +1242,21 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
     let avail_h = ui.available_height();
 
     ui.horizontal_top(|ui| {
-        ui.allocate_ui(Vec2::new(left_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.label(RichText::new("Alta y Permisos de Usuario").size(15.0).strong().color(tema.accent));
-                egui::Grid::new("grid_usr_admin").num_columns(4).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
                     ui.label("ID:");
                     ui.add(egui::TextEdit::singleline(&mut app.usr_id).desired_width(95.0));
+                    ui.add_space(10.0);
                     ui.label("Rol:");
-                    egui::ComboBox::from_id_salt("combo_rol_usr2").width(130.0).selected_text(&app.usr_rol).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("combo_rol_usr2").width(140.0).selected_text(&app.usr_rol).show_ui(ui, |ui| {
                         ui.selectable_value(&mut app.usr_rol, "Cajero".to_string(), "Cajero");
                         ui.selectable_value(&mut app.usr_rol, "Administrador".to_string(), "Administrador");
                     });
-                    ui.end_row();
                 });
+                ui.add_space(4.0);
                 egui::Grid::new("grid_usr_admin2").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
                     ui.label("Nombre:");
                     ui.add(egui::TextEdit::singleline(&mut app.usr_nombre).hint_text("Nombre completo del cajero").desired_width(290.0));
@@ -1261,17 +1293,18 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
                 });
 
                 ui.add_space(8.0);
-                ui.columns(2, |c| {
-                    if c[0].add_sized([c[0].available_width(), 30.0], egui::Button::new(RichText::new("Crear Usuario").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0x16, 0xa3, 0x4a))).clicked() {
+                let bw = ((ui.available_width() - 6.0) * 0.5).max(80.0);
+                ui.horizontal(|ui| {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Crear Usuario").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0x16, 0xa3, 0x4a))).clicked() {
                         guardar_usuario(app, false);
                     }
-                    if c[1].add_sized([c[1].available_width(), 30.0], egui::Button::new(RichText::new("Guardar Cambios").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Guardar Cambios").strong().color(Color32::WHITE)).fill(tema.accent)).clicked() {
                         guardar_usuario(app, true);
                     }
                 });
                 ui.add_space(5.0);
-                ui.columns(2, |c| {
-                    if c[0].add_sized([c[0].available_width(), 30.0], egui::Button::new(RichText::new("Activar / Desactivar").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0xdc, 0x26, 0x26))).clicked() {
+                ui.horizontal(|ui| {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Activar / Desactivar").strong().color(Color32::WHITE)).fill(Color32::from_rgb(0xdc, 0x26, 0x26))).clicked() {
                         if let Some(id) = app.usr_sel_id.clone() {
                             if let Some(mut u) = app.usuarios.iter().find(|x| x.id_usuario == id).cloned() {
                                 u.estado = if u.esta_activo() { "Inactivo".into() } else { "Activo".into() };
@@ -1280,7 +1313,7 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
                             }
                         }
                     }
-                    if c[1].add_sized([c[1].available_width(), 30.0], egui::Button::new(RichText::new("Nuevo / Limpiar").strong().color(tema.text)).fill(tema.card_alt).stroke(Stroke::new(1.0_f32, tema.border))).clicked() {
+                    if ui.add_sized([bw, 30.0], egui::Button::new(RichText::new("Nuevo / Limpiar").strong().color(tema.text)).fill(tema.card_alt).stroke(Stroke::new(1.0_f32, tema.border))).clicked() {
                         app.usr_sel_id = None;
                         app.usr_id = format!("USR-{:02}", app.usuarios.len() + 1);
                         app.usr_usuario.clear(); app.usr_nombre.clear(); app.usr_clave.clear();
@@ -1289,52 +1322,54 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
             });
         });
 
-        ui.allocate_ui(Vec2::new(right_w, avail_h), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(right_w, avail_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui_kit::panel_caja(ui, tema, |ui| {
                 ui.label(RichText::new("Cajeros y Administradores Registrados").size(15.0).strong().color(tema.accent));
                 let th = (avail_h - 60.0).max(200.0);
-                TableBuilder::new(ui)
-                    .id_salt("tbl_usuarios_admin")
-                    .max_scroll_height(th).min_scrolled_height(th)
-                    .column(Column::initial(65.0)).column(Column::initial(90.0)).column(Column::initial(155.0))
-                    .column(Column::initial(95.0)).column(Column::remainder()).column(Column::initial(70.0))
-                    .header(26.0, |mut h| {
-                        for t in ["ID", "Usuario", "Nombre Completo", "Rol", "Permisos Activos", "Estado"] {
-                            h.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
-                        }
-                    })
-                    .body(|body| {
-                        body.rows(24.0, app.usuarios.len(), |mut row| {
-                            let idx = row.index();
-                            let u = app.usuarios[idx].clone();
-                            let sel = app.usr_sel_id.as_deref() == Some(&u.id_usuario);
-                            let perms = u.permisos_resumen();
-                            for t in [&u.id_usuario, &u.usuario, &u.nombre_completo, &u.rol, &perms, &u.estado] {
-                                row.col(|ui| {
-                                    let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
-                                    if ui.add(egui::Label::new(RichText::new(t).color(fg).size(11.5)).sense(egui::Sense::click())).clicked() {
-                                        app.usr_sel_id = Some(u.id_usuario.clone());
-                                        app.usr_id = u.id_usuario.clone();
-                                        app.usr_usuario = u.usuario.clone();
-                                        app.usr_nombre = u.nombre_completo.clone();
-                                        app.usr_clave.clear();
-                                        app.usr_rol = u.rol.clone();
-                                        app.usr_perm_ventas = u.perm_ventas;
-                                        app.usr_perm_descuento = u.perm_descuento;
-                                        app.usr_perm_productos = u.perm_productos;
-                                        app.usr_perm_inventario = u.perm_inventario;
-                                        app.usr_perm_devoluciones = u.perm_devoluciones;
-                                        app.usr_perm_reportes = u.perm_reportes;
-                                        app.usr_perm_ia = u.perm_ia;
-                                        app.usr_perm_corte = u.perm_corte;
-                                        app.usr_perm_admin = u.perm_admin;
-                                        app.usr_perm_baja_productos = u.perm_baja_productos;
-                                        app.usr_perm_editar_fondo_caja = u.perm_editar_fondo_caja;
-                                    }
-                                });
+                ui_kit::tabla_frame_h(ui, tema, th + 26.0, |ui| {
+                    TableBuilder::new(ui)
+                        .id_salt("tbl_usuarios_admin")
+                        .max_scroll_height(th).min_scrolled_height(th)
+                        .column(Column::initial(65.0)).column(Column::initial(90.0)).column(Column::initial(155.0))
+                        .column(Column::initial(95.0)).column(Column::remainder()).column(Column::initial(70.0))
+                        .header(26.0, |mut h| {
+                            for t in ["ID", "Usuario", "Nombre Completo", "Rol", "Permisos Activos", "Estado"] {
+                                h.col(|ui| { ui_kit::header_tabla_frame(ui, tema); ui_kit::header_celda(ui, t); });
                             }
+                        })
+                        .body(|body| {
+                            body.rows(24.0, app.usuarios.len(), |mut row| {
+                                let idx = row.index();
+                                let u = app.usuarios[idx].clone();
+                                let sel = app.usr_sel_id.as_deref() == Some(&u.id_usuario);
+                                let perms = u.permisos_resumen();
+                                for t in [&u.id_usuario, &u.usuario, &u.nombre_completo, &u.rol, &perms, &u.estado] {
+                                    row.col(|ui| {
+                                        let fg = ui_kit::fila_tabla_bg(ui, tema, idx, sel);
+                                        if ui.add(egui::Label::new(RichText::new(t).color(fg).size(11.5)).sense(egui::Sense::click())).clicked() {
+                                            app.usr_sel_id = Some(u.id_usuario.clone());
+                                            app.usr_id = u.id_usuario.clone();
+                                            app.usr_usuario = u.usuario.clone();
+                                            app.usr_nombre = u.nombre_completo.clone();
+                                            app.usr_clave.clear();
+                                            app.usr_rol = u.rol.clone();
+                                            app.usr_perm_ventas = u.perm_ventas;
+                                            app.usr_perm_descuento = u.perm_descuento;
+                                            app.usr_perm_productos = u.perm_productos;
+                                            app.usr_perm_inventario = u.perm_inventario;
+                                            app.usr_perm_devoluciones = u.perm_devoluciones;
+                                            app.usr_perm_reportes = u.perm_reportes;
+                                            app.usr_perm_ia = u.perm_ia;
+                                            app.usr_perm_corte = u.perm_corte;
+                                            app.usr_perm_admin = u.perm_admin;
+                                            app.usr_perm_baja_productos = u.perm_baja_productos;
+                                            app.usr_perm_editar_fondo_caja = u.perm_editar_fondo_caja;
+                                        }
+                                    });
+                                }
+                            });
                         });
-                    });
+                });
             });
         });
     });
@@ -1342,7 +1377,7 @@ fn render_admin_tab_usuarios(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresT
 
 fn render_admin_tab_paletas(app: &mut PosApp, ui: &mut egui::Ui, tema: ColoresTema) {
     ui_kit::panel_caja(ui, tema, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Nombre del Minisúper / Tienda:").strong());
             ui.add(egui::TextEdit::singleline(&mut app.admin_nombre_tienda_input).desired_width(300.0));
             if ui_kit::boton_exito(ui, "Guardar Nombre").clicked() {
