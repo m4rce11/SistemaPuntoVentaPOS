@@ -40,8 +40,8 @@ public class GeneradorImagenProducto {
         try {
             new File("imagenes/productos").mkdirs();
             File logo = new File("imagenes/logo_pos.png");
-            if (logo.exists()) {
-                logo.delete();
+            if (!logo.exists()) {
+                generarLogotipoNegocio(logo);
             }
             File sinImagen = new File("imagenes/productos/sin_imagen.png");
             if (!sinImagen.exists()) {

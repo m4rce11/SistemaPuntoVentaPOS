@@ -65,7 +65,8 @@ public abstract class ReporteJasperBase implements IGeneradorReporte {
             params.put("TITULO_REPORTE", tituloReporte);
             params.put("SUBTITULO_NEGOCIO", "Minisúper y Abarrotes 'El Progreso' — Sistema POS");
             params.put("FECHA_GENERACION", LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
-            params.put("LOGO_PATH", "");
+            File logo = new File("imagenes/logo_pos.png");
+            params.put("LOGO_PATH", logo.exists() ? "imagenes/logo_pos.png" : "");
 
             configurarParametrosPorDefecto(params);
             if (parametrosExtra != null) {
