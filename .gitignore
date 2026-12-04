@@ -7,3 +7,6 @@ reportes_pdf/*.pdf
 backups/
 DatosPuntoVenta.accdb
 ProductosEscaneadosPOS.sql
+Instalador_SistemaPuntoVentaPOS_Setup.exe
+Manual de Usuario.pdf
+Guion_Video_Demostrativo_POS.pdf
